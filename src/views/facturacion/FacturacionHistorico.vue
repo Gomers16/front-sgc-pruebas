@@ -1446,8 +1446,8 @@ function humanCanal(c?: string | null) {
   const map: Record<string,string> = {
     'ASESOR_COMERCIAL': 'Asesor comercial',
     'ASESOR': 'Asesor comercial',
-    'TELEMERCADEO': 'Call Center',
-    'TELE': 'Call Center',
+    'TELEMERCADEO': 'Telemercadeo',
+    'TELE': 'Telemercadeo',
     'REDES': 'Redes',
     'GOOGLE_ADS': 'Google ADS',
     'CONVENIO': 'Convenio',

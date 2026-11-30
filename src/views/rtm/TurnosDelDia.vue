@@ -1095,7 +1095,7 @@ const TIPO_VEHICULO_KEYS: TipoVehiculoStatsKey[] = [
   'Desconocido',
 ]
 
-type MedioCaptacionLabel = 'Redes Sociales' | 'Call Center' | 'Fachada' | 'Asesor' | 'Google ADS' | 'Otros'
+type MedioCaptacionLabel = 'Redes Sociales' | 'Telemercadeo' | 'Fachada' | 'Asesor' | 'Google ADS' | 'Otros'
 
 interface ServicioEnTurno {
   id: number
@@ -1720,7 +1720,7 @@ const statsData = ref({
   tipoVehiculo: {} as Record<TipoVehiculoStatsKey, number>,
   medioEntero: {
     'Redes Sociales': 0,
-    'Call Center': 0,
+    Telemercadeo: 0,
     Fachada: 0,
     Asesor: 0,
     'Google ADS': 0,
@@ -1742,7 +1742,7 @@ const mapMedioToCanalCaptacion = (
 
   if (m.includes('redes')) return 'Redes Sociales'
   if (m.includes('google')) return 'Google ADS'
-  if (m.includes('call') || m.includes('tele')) return 'Call Center'
+  if (m.includes('call') || m.includes('tele')) return 'Telemercadeo'
   if (m.includes('fachada')) return 'Fachada'
   if (m.includes('asesor')) return 'Asesor'
   if (m.includes('referido') || m.includes('convenio')) return 'Asesor'
@@ -1762,7 +1762,7 @@ const calculateStats = () => {
   initTipoVehiculoStats()
   statsData.value.medioEntero = {
     'Redes Sociales': 0,
-    'Call Center': 0,
+    Telemercadeo: 0,
     Fachada: 0,
     Asesor: 0,
     'Google ADS': 0,

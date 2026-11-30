@@ -856,7 +856,7 @@ const prettifyCanal = (canal?: CanalAtrib): string => {
     case 'ASESOR':
       return 'Asesor Comercial'
     case 'TELE':
-      return 'Call Center'
+      return 'Telemercadeo'
     case 'REDES':
       return 'Redes Sociales'
     case 'GOOGLE_ADS':

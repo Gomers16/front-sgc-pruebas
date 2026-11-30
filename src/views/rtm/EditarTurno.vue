@@ -141,6 +141,38 @@
               </v-col>
             </template>
 
+            <!-- 🆕 Telemercadeo: asesor y origen (obligatorios si cambia el canal o el asesor) -->
+            <template v-if="form.medioEntero === 'call_center'">
+              <v-col cols="12" sm="6">
+                <v-autocomplete
+                  v-model="form.teleAgenteId"
+                  :items="opcionesTele.asesores"
+                  item-title="nombre"
+                  item-value="id"
+                  label="Asesor de Telemercadeo"
+                  variant="outlined"
+                  clearable
+                  :loading="cargandoOpcionesTele"
+                  :density="$vuetify.display.xs ? 'compact' : 'comfortable'"
+                  prepend-inner-icon="mdi-headset"
+                />
+              </v-col>
+              <v-col cols="12" sm="6">
+                <v-select
+                  v-model="form.teleOrigenId"
+                  :items="opcionesTele.origenes"
+                  item-title="nombre"
+                  item-value="id"
+                  label="Origen"
+                  variant="outlined"
+                  clearable
+                  :loading="cargandoOpcionesTele"
+                  :density="$vuetify.display.xs ? 'compact' : 'comfortable'"
+                  prepend-inner-icon="mdi-source-branch"
+                />
+              </v-col>
+            </template>
+
             <!-- Observaciones -->
             <v-col cols="12">
               <v-textarea
@@ -567,13 +599,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { DateTime } from 'luxon'
 import { useRoute, useRouter } from 'vue-router'
 import type { VForm } from 'vuetify/components'
 import { authSetStore } from '@/stores/AuthStore'
-import TurnosDelDiaService from '@/services/turnosdeldiaService'
-import { canalToMedio, medioEnteroItems, medioToCanal, type MedioEntero } from './canalCaptacion'
+import TurnosDelDiaService, { type OpcionesTelemercadeoTurno } from '@/services/turnosdeldiaService'
+import {
+  canalToMedio,
+  exigeDatosTeleAlEditar,
+  faltaDatosTelemercadeo,
+  medioEnteroItems,
+  medioToCanal,
+  type MedioEntero,
+} from './canalCaptacion'
 import { etiquetaConvenioConCodigo } from '@/services/conveniosService'
 
 type TipoVehiculoFrontend =
@@ -626,6 +665,9 @@ interface DateoDTO {
   id?: number
   canal?: string
   agente?: AgenteDTO | null
+  agenteId?: number | null
+  /** 🆕 origen de Telemercadeo del dateo */
+  telemercadeoOrigenId?: number | null
   placa?: string | null
   telefono?: string | null
   origen?: string | null
@@ -658,6 +700,9 @@ interface ServicioEnTurno {
 
 interface TurnoRawDTO {
   id?: number
+  /** 🆕 asesor y origen de Telemercadeo del turno (migración 1822) */
+  agenteCaptacionId?: number | null
+  telemercadeoOrigenId?: number | null
   turnoNumero?: number
   turnoNumeroServicio?: number
   turno_numero_servicio?: number
@@ -715,6 +760,9 @@ interface EditForm {
   asesorNombre: string | null
   asesorTipo: AsesorTipo | null
   servicioCodigo?: string | null
+  /** 🆕 Telemercadeo: asesor y origen del turno (o del dateo vinculado). */
+  teleAgenteId: number | null
+  teleOrigenId: number | null
 }
 
 const formRef = ref<VForm | null>(null)
@@ -734,7 +782,35 @@ const form = ref<EditForm>({
   asesorNombre: null,
   asesorTipo: null,
   servicioCodigo: null,
+  teleAgenteId: null,
+  teleOrigenId: null,
 })
+
+/* ── 🆕 Telemercadeo: opciones del selector y valores originales ── */
+const opcionesTele = ref<OpcionesTelemercadeoTurno>({ asesores: [], origenes: [] })
+const cargandoOpcionesTele = ref(false)
+const teleOriginal = ref<{ canal: string | null; agenteId: number | null; origenId: number | null }>({
+  canal: null,
+  agenteId: null,
+  origenId: null,
+})
+async function cargarOpcionesTele() {
+  if (cargandoOpcionesTele.value || opcionesTele.value.origenes.length) return
+  cargandoOpcionesTele.value = true
+  try {
+    opcionesTele.value = await TurnosDelDiaService.getOpcionesTelemercadeo()
+  } catch {
+    opcionesTele.value = { asesores: [], origenes: [] }
+  } finally {
+    cargandoOpcionesTele.value = false
+  }
+}
+watch(
+  () => form.value.medioEntero,
+  (m) => {
+    if (m === 'call_center') void cargarOpcionesTele()
+  },
+)
 
 /** Catálogos */
 const tipoVehiculoItems: ReadonlyArray<TipoVehiculoFrontend> = [
@@ -978,6 +1054,16 @@ async function fetchTurno() {
       form.value.asesorNombre = null
       form.value.asesorTipo   = null
     }
+
+    // 🆕 Telemercadeo: asesor y origen del turno (si no tiene, los del dateo).
+    const esTele = String(canal || '').toUpperCase() === 'TELE'
+    const agenteTurno = esTele ? (data?.agenteCaptacionId ?? null) : null
+    const origenTurno = data?.telemercadeoOrigenId ?? null
+    teleOriginal.value = { canal, agenteId: agenteTurno, origenId: origenTurno }
+    form.value.teleAgenteId =
+      agenteTurno ?? (esTele ? (data?.captacionDateo?.agenteId ?? null) : null)
+    form.value.teleOrigenId =
+      origenTurno ?? (esTele ? (data?.captacionDateo?.telemercadeoOrigenId ?? null) : null)
   } catch (e) {
     console.error(e)
     showSnackbar('No fue posible cargar el turno', 'error')
@@ -1013,6 +1099,23 @@ async function save() {
     return
   }
 
+  // 🆕 Telemercadeo: asesor y origen solo si cambia el canal o el asesor.
+  if (
+    exigeDatosTeleAlEditar({
+      canalOriginal: teleOriginal.value.canal,
+      medio: form.value.medioEntero,
+      agenteOriginal: teleOriginal.value.agenteId,
+      agenteNuevo: form.value.teleAgenteId,
+    }) &&
+    faltaDatosTelemercadeo(form.value.medioEntero, {
+      agenteId: form.value.teleAgenteId,
+      origenId: form.value.teleOrigenId,
+    })
+  ) {
+    showSnackbar('Con Telemercadeo, elige el asesor de Telemercadeo y el origen.', 'warning')
+    return
+  }
+
   isSaving.value = true
   try {
     const id = Number(route.params.id)
@@ -1035,6 +1138,14 @@ async function save() {
       usuarioId: usuarioIdForActions.value,
       asesorComercial: form.value.medioEntero === 'asesor' ? (form.value.asesorNombre ?? undefined) : undefined,
       asesorTipo: form.value.medioEntero === 'asesor' ? (form.value.asesorTipo ?? undefined) : undefined,
+      // 🆕 Telemercadeo: solo se envían si hay valor (un turno viejo sin
+      // asesor ni origen no cambia lo que no se toca).
+      ...(canal === 'TELE' && form.value.teleAgenteId
+        ? { agenteCaptacionId: form.value.teleAgenteId }
+        : {}),
+      ...(canal === 'TELE' && form.value.teleOrigenId
+        ? { telemercadeoOrigenId: form.value.teleOrigenId }
+        : {}),
     }
 
     await TurnosDelDiaService.updateTurno(id, payload)

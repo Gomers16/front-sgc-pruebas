@@ -236,6 +236,8 @@ export interface CreateTurnoPayload {
   servicioCodigo?: ServicioCodigo
   canal?: CanalAtrib
   agenteCaptacionId?: number | null
+  /** 🆕 Canal Telemercadeo: origen del turno (obligatorio con el asesor). */
+  telemercadeoOrigenId?: number | null
   medioEntero?: MedioEnteroFront
   clienteNombre?: string
   clienteTelefono?: string
@@ -286,11 +288,19 @@ export interface UpdateTurnoPayload {
   servicioCodigo?: ServicioCodigo
   canal?: CanalAtrib
   agenteCaptacionId?: number | null
+  /** 🆕 Canal Telemercadeo: origen del turno. */
+  telemercadeoOrigenId?: number | null
 
   /** 👇 NUEVO: datos de conductor */
   conductorId?: number | null
   conductorTelefono?: string
   conductorNombre?: string
+}
+
+/** 🆕 Selector de Crear/Editar turno con canal Telemercadeo (solo id y nombre). */
+export interface OpcionesTelemercadeoTurno {
+  asesores: { id: number; nombre: string }[]
+  origenes: { id: number; nombre: string }[]
 }
 
 /* ================= SERVICE ================= */
@@ -365,6 +375,7 @@ class TurnosDelDiaService {
       ...(payload.agenteCaptacionId !== undefined
         ? { agenteCaptacionId: payload.agenteCaptacionId }
         : {}),
+      ...(payload.telemercadeoOrigenId ? { telemercadeoOrigenId: payload.telemercadeoOrigenId } : {}),
 
       ...(payload.clienteNombre ? { clienteNombre: payload.clienteNombre } : {}),
       ...(payload.clienteTelefono ? { clienteTelefono: payload.clienteTelefono } : {}),
@@ -402,6 +413,11 @@ class TurnosDelDiaService {
   }
 
   /* ===== Actualizaciones ===== */
+  /** GET /api/turnos-rtm/telemercadeo/opciones — asesores de Telemercadeo y orígenes activos. */
+  public static getOpcionesTelemercadeo() {
+    return get<OpcionesTelemercadeoTurno>(`${this.BASE}/telemercadeo/opciones`)
+  }
+
  public static updateTurno(id: number, turnoData: UpdateTurnoPayload) {
   return put<Turno, UpdateTurnoPayload>(`${this.BASE}/${id}`, turnoData, {
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

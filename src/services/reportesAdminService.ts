@@ -119,8 +119,8 @@ export interface AvisoCanal {
 const NOMBRE_CANAL_REPORTE: Record<string, string> = {
   FACHADA: 'Fachada',
   REDES: 'Redes Sociales',
-  TELE: 'Call Center',
-  TELEMERCADEO: 'Call Center',
+  TELE: 'Telemercadeo',
+  TELEMERCADEO: 'Telemercadeo',
   ASESOR: 'Asesor',
   ASESOR_COMERCIAL: 'Asesor comercial',
   ASESOR_COMERCIAL_CONVENIO: 'de los cuales, por convenio',

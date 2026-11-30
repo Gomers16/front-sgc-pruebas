@@ -230,6 +230,38 @@
               </v-col>
             </template>
 
+            <!-- 🆕 Telemercadeo: asesor de Telemercadeo y origen (obligatorios, sin dateo nuevo) -->
+            <template v-if="form.medioEntero === 'call_center'">
+              <v-col cols="12" sm="6">
+                <v-autocomplete
+                  v-model="form._teleAgenteId"
+                  :items="opcionesTele.asesores"
+                  item-title="nombre"
+                  item-value="id"
+                  label="Asesor de Telemercadeo *"
+                  variant="outlined"
+                  :loading="cargandoOpcionesTele"
+                  :density="$vuetify.display.xs ? 'compact' : 'comfortable'"
+                  prepend-inner-icon="mdi-headset"
+                  :rules="[(v: any) => !!v || 'El asesor de Telemercadeo es requerido']"
+                />
+              </v-col>
+              <v-col cols="12" sm="6">
+                <v-select
+                  v-model="form._teleOrigenId"
+                  :items="opcionesTele.origenes"
+                  item-title="nombre"
+                  item-value="id"
+                  label="Origen *"
+                  variant="outlined"
+                  :loading="cargandoOpcionesTele"
+                  :density="$vuetify.display.xs ? 'compact' : 'comfortable'"
+                  prepend-inner-icon="mdi-source-branch"
+                  :rules="[(v: any) => !!v || 'El origen es requerido']"
+                />
+              </v-col>
+            </template>
+
             <!-- Aviso: el dateo encontrado es de otro servicio -->
             <v-col cols="12" v-if="dateoServicioDesajustado">
               <v-alert
@@ -918,6 +950,7 @@ import { authSetStore } from '@/stores/AuthStore'
 import type { VForm } from 'vuetify/components'
 import TurnosDelDiaService, {
   type CreateTurnoPayload,
+  type OpcionesTelemercadeoTurno,
   type VentanaVigenciaConfirmable,
 } from '@/services/turnosdeldiaService'
 import { HttpError } from '@/services/http'
@@ -926,7 +959,8 @@ import { TramitesService } from '@/services/tramitesService'
 import {
   canalToMedio,
   medioEnteroItems,
-  resolverCaptacion,
+  resolverCaptacionTurno,
+  faltaDatosTelemercadeo,
   type CanalAtrib,
   type MedioEntero,
 } from './canalCaptacion'
@@ -973,9 +1007,15 @@ interface DateoRecienteDTO {
   convenio?: ConvenioDTO | null;
   servicioId?: number | null;
   servicioCodigo?: string | null;
+  /** 🆕 origen de Telemercadeo del dateo */
+  telemercadeo_origen_id?: number | null;
 }
 interface ReservaDTO { vigente: boolean; bloqueaHasta: string | null }
-interface CaptacionSugeridaDTO { canal: CanalAtrib; agente: AgenteDTO | null }
+interface CaptacionSugeridaDTO {
+  canal: CanalAtrib; agente: AgenteDTO | null;
+  /** 🆕 origen de Telemercadeo del dateo sugerido */
+  telemercadeo_origen_id?: number | null;
+}
 type OrigenBusqueda = 'placa' | 'telefono'
 interface UltimaVisitaDTO {
   fecha: string | null; servicioCodigo: string | null; servicioNombre: string | null;
@@ -1123,6 +1163,9 @@ interface TurnoForm {
   _dateoId?: number | null
   _captacionCanal?: CanalAtrib | null
   _captacionAgenteId?: number | null
+  /** 🆕 Telemercadeo: asesor y origen elegidos (precargados desde el dateo TELE). */
+  _teleAgenteId?: number | null
+  _teleOrigenId?: number | null
 }
 
 const form = ref<TurnoForm>({
@@ -1138,7 +1181,24 @@ const form = ref<TurnoForm>({
   _dateoId: null,
   _captacionCanal: null,
   _captacionAgenteId: null,
+  _teleAgenteId: null,
+  _teleOrigenId: null,
 })
+
+/* ── 🆕 Telemercadeo: opciones del selector (asesores y orígenes activos) ── */
+const opcionesTele = ref<OpcionesTelemercadeoTurno>({ asesores: [], origenes: [] })
+const cargandoOpcionesTele = ref(false)
+async function cargarOpcionesTele() {
+  if (cargandoOpcionesTele.value || opcionesTele.value.origenes.length) return
+  cargandoOpcionesTele.value = true
+  try {
+    opcionesTele.value = await TurnosDelDiaService.getOpcionesTelemercadeo()
+  } catch {
+    opcionesTele.value = { asesores: [], origenes: [] }
+  } finally {
+    cargandoOpcionesTele.value = false
+  }
+}
 
 
 // ===== Formulario trámite =====
@@ -1453,11 +1513,21 @@ async function doSearch(force: boolean = false) {
       form.value._captacionCanal = canal
       form.value._captacionAgenteId = agente?.id ?? null
       form.value.asesorNombre = canal === 'ASESOR' ? (agente?.nombre ?? '') : null
+      // 🆕 Dateo de Telemercadeo: precarga asesor y origen (editables).
+      form.value._teleAgenteId = canal === 'TELE' ? (agente?.id ?? null) : null
+      form.value._teleOrigenId =
+        canal === 'TELE'
+          ? (resp.captacionSugerida.telemercadeo_origen_id ??
+            resp.dateoReciente?.telemercadeo_origen_id ??
+            null)
+          : null
     } else {
       form.value.medioEntero = 'fachada'
       form.value._captacionCanal = null
       form.value._captacionAgenteId = null
       form.value.asesorNombre = null
+      form.value._teleAgenteId = null
+      form.value._teleOrigenId = null
     }
 
     form.value._dateoId = resp?.dateoReciente?.id ?? null
@@ -1536,6 +1606,8 @@ async function resetFormFields() {
     _dateoId: null,
     _captacionCanal: null,
     _captacionAgenteId: null,
+    _teleAgenteId: null,
+    _teleOrigenId: null,
   }
   telefonoBusqueda.value = ''
   busqueda.value = null
@@ -1578,6 +1650,7 @@ watch(() => form.value.medioEntero, () => {
   if (form.value.medioEntero !== 'asesor') {
     form.value.asesorNombre = null
   }
+  if (form.value.medioEntero === 'call_center') void cargarOpcionesTele()
 })
 watch(() => form.value.servicioId, async () => {
   segundaVezConfirmada.value = false
@@ -1623,6 +1696,14 @@ async function openConfirmDialog() {
   } else {
     if (form.value.medioEntero === 'asesor' && !form.value.asesorNombre) {
       showSnackbar('Indica el nombre del asesor.', 'warning'); return
+    }
+    if (
+      faltaDatosTelemercadeo(form.value.medioEntero, {
+        agenteId: form.value._teleAgenteId,
+        origenId: form.value._teleOrigenId,
+      })
+    ) {
+      showSnackbar('Con Telemercadeo, elige el asesor de Telemercadeo y el origen.', 'warning'); return
     }
     confirmDialogTitle.value        = 'Confirmar Creación de Turno'
     confirmDialogMessage.value      = '¿Estás seguro de que quieres crear este turno?'
@@ -1709,10 +1790,11 @@ async function submitForm() {
 
     // Se guarda lo que quedó elegido en el desplegable, aunque la búsqueda
     // haya sugerido otro canal (ver resolverCaptacion).
-    const { canal, agenteCaptacionId } = resolverCaptacion(form.value.medioEntero, {
-      canal: form.value._captacionCanal,
-      agenteId: form.value._captacionAgenteId,
-    })
+    const { canal, agenteCaptacionId, telemercadeoOrigenId } = resolverCaptacionTurno(
+      form.value.medioEntero,
+      { canal: form.value._captacionCanal, agenteId: form.value._captacionAgenteId },
+      { agenteId: form.value._teleAgenteId, origenId: form.value._teleOrigenId },
+    )
 
     // Payload base con campos requeridos
     const payload = {
@@ -1727,6 +1809,7 @@ async function submitForm() {
       // Campos opcionales
       ...(form.value._dateoId && { dateoId: form.value._dateoId }),
       ...(agenteCaptacionId && { agenteCaptacionId }),
+      ...(telemercadeoOrigenId && { telemercadeoOrigenId }),
       ...(!busquedaCliente.value?.telefono && clienteTelefono.value && {
         clienteTelefono: clienteTelefono.value.replace(/\D/g, '')
       }),

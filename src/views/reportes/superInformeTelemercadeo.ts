@@ -9,7 +9,7 @@ import type {
 } from '@/services/reportesAdminService'
 
 export const NOTA_TURNOS_TELE =
-  'Los turnos cuentan por el dateo. Los turnos marcados "Call Center" sin dateo no entran (hasta que se implemente el origen en el turno).'
+  'Con dateo, el turno cuenta por el dateo (su asesor y su origen). Sin dateo, los turnos directos de Telemercadeo cuentan por el asesor y el origen del turno; los turnos viejos sin asesor ni origen no entran.'
 
 export const TEXTO_SIN_GESTIONES = 'Sin gestiones en el período.'
 
@@ -44,6 +44,11 @@ export function kpisEmbudoTele(t: ConteosTelemercadeo): KpiTele[] {
     { label: 'Dateos', valor: formatoConteo(t.dateos), tipo: 'conteo' },
     { label: 'Dateos exitosos', valor: formatoConteo(t.exitosos), tipo: 'conteo' },
     { label: 'Turnos (vinieron)', valor: formatoConteo(t.turnos), tipo: 'conteo' },
+    {
+      label: 'De ellos, turnos directos (sin dateo)',
+      valor: formatoConteo(t.turnos_directos ?? 0),
+      tipo: 'conteo',
+    },
     { label: 'Dateos / gestiones', valor: fmtPct(t.tasa_dateo), tipo: 'tasa' },
     { label: 'Exitosos / dateos', valor: fmtPct(t.tasa_exito_sobre_dateos), tipo: 'tasa' },
     { label: 'Exitosos / gestiones', valor: fmtPct(t.tasa_exito_sobre_gestiones), tipo: 'tasa' },

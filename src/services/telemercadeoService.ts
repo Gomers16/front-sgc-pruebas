@@ -424,6 +424,8 @@ export interface Embudo {
   dateos: number
   exitosos: number
   turnos: number
+  /** 🆕 De `turnos`, los turnos directos (canal Telemercadeo sin dateo, con asesor y origen). */
+  turnos_directos?: number
   tasa_dateo: number | null
   tasa_exito_sobre_dateos: number | null
   tasa_exito_sobre_gestiones: number | null

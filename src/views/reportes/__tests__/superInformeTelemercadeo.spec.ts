@@ -74,13 +74,23 @@ describe('superInformeTelemercadeo', () => {
 
   it('embudo: 4 conteos y 4 tasas con el mismo formato que Control', () => {
     const k = kpisEmbudoTele(conDatos.totales!)
-    expect(k.map((x) => x.valor)).toEqual(['3', '3', '1', '2', '100%', '33.3%', '33.3%', '66.7%'])
+    expect(k.map((x) => x.valor)).toEqual([
+      '3',
+      '3',
+      '1',
+      '2',
+      '0',
+      '100%',
+      '33.3%',
+      '33.3%',
+      '66.7%',
+    ])
     expect(k.filter((x) => x.tipo === 'tasa')).toHaveLength(4)
   })
 
   it('tasas con denominador 0 → "—", nunca NaN', () => {
     const k = kpisEmbudoTele(c(0, 0, 0, 0))
-    expect(k.slice(4).map((x) => x.valor)).toEqual(['—', '—', '—', '—'])
+    expect(k.slice(5).map((x) => x.valor)).toEqual(['—', '—', '—', '—'])
     expect(JSON.stringify(k)).not.toContain('NaN')
   })
 
@@ -103,6 +113,7 @@ describe('superInformeTelemercadeo', () => {
       filasMedioTele(conDatos),
     ])
     expect(todo).not.toMatch(/monto|comision|valor|pesos/i)
-    expect(NOTA_TURNOS_TELE).toContain('Call Center')
+    expect(NOTA_TURNOS_TELE).toContain('turnos directos')
+    expect(NOTA_TURNOS_TELE).not.toContain('Call Center')
   })
 })

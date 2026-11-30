@@ -416,7 +416,7 @@
               <span class="text-caption text-sm-body-2 font-weight-bold">{{ item.turnoNumero }}</span>
             </template>
             <template #item.medioEntero="{ item }">
-              <span class="text-caption text-sm-body-2">{{ item.medioEntero }}</span>
+              <span class="text-caption text-sm-body-2">{{ etiquetaMedioEntero(item.medioEntero) }}</span>
             </template>
           </v-data-table>
         </v-card-text>
@@ -437,6 +437,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import { etiquetaMedioEntero } from './canalCaptacion'
 import { useDisplay } from 'vuetify'
 import { DateTime } from 'luxon'
 import TurnosDelDiaService, {
@@ -495,7 +496,7 @@ const selectedServicios = ref<ServicioCodigo[]>([])
 const mediosOptions = [
   { value: 'Fachada' as MedioEnteroFinalDB,        title: 'Fachada' },
   { value: 'Redes Sociales' as MedioEnteroFinalDB, title: 'Redes Sociales' },
-  { value: 'Call Center' as MedioEnteroFinalDB,    title: 'Call Center' },
+  { value: 'Call Center' as MedioEnteroFinalDB,    title: 'Telemercadeo' }, // valor guardado "Call Center"
   { value: 'Asesor Comercial' as MedioEnteroFinalDB, title: 'Asesor Comercial' },
   { value: 'Google ADS' as MedioEnteroFinalDB,     title: 'Google ADS' },
 ]
