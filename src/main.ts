@@ -70,8 +70,9 @@ router.beforeEach((to, _from, next) => {
     return
   }
 
-  // Rutas que exigen un tipo de agente (p. ej. "Mi gestión" de Telemercadeo).
-  if (!cumpleAgenteTipoRuta(to.meta.agenteTipo, auth.user)) {
+  // Rutas que exigen un tipo de agente (p. ej. "Mi gestión" y la cola de
+  // Telemercadeo; en la cola, SUPER_ADMIN y GERENCIA están exentos).
+  if (!cumpleAgenteTipoRuta(to.meta.agenteTipo, auth.user, to.meta.agenteTipoExentos)) {
     next('/dashboard')
     return
   }

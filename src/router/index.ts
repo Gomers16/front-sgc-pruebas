@@ -19,6 +19,8 @@ declare module 'vue-router' {
     roles?: string[]
     /** Tipo de agente exigido (p. ej. ASESOR_TELEMERCADEO); lo valida el guard de main.ts. */
     agenteTipo?: string
+    /** Roles que entran sin el `agenteTipo` (p. ej. SUPER_ADMIN y GERENCIA). */
+    agenteTipoExentos?: string[]
   }
 }
 
@@ -251,8 +253,9 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'MainLayout' },
   },
 
-  // Telemercadeo (cola de trabajo, solo lectura). Mismos roles que
-  // GET /api/telemercadeo/cola y can.verTelemercadeo().
+  // Telemercadeo (cola de trabajo, solo lectura). Igual que can.verTelemercadeo():
+  // SUPER_ADMIN, GERENCIA y COMERCIAL con agente ASESOR_TELEMERCADEO; el guard
+  // de main.ts manda al dashboard a un COMERCIAL sin ese agente.
   {
     path: '/comercial/telemercadeo',
     name: 'ComercialTelemercadeo',
@@ -262,6 +265,8 @@ const routes: RouteRecordRaw[] = [
       title: 'Telemercadeo',
       requiresAuth: true,
       roles: ['SUPER_ADMIN', 'GERENCIA', 'COMERCIAL'],
+      agenteTipo: 'ASESOR_TELEMERCADEO',
+      agenteTipoExentos: ['SUPER_ADMIN', 'GERENCIA'],
     },
   },
 

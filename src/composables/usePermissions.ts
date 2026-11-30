@@ -1,6 +1,10 @@
 // src/composables/usePermissions.ts
 import { useAuthStore } from '@/stores/AuthStore'
-import { esAsesorTelemercadeo, puedeControlTelemercadeo } from '@/utils/permisosTelemercadeo'
+import {
+  esAsesorTelemercadeo,
+  puedeControlTelemercadeo,
+  puedeVerTelemercadeo,
+} from '@/utils/permisosTelemercadeo'
 
 /**
  * Composable de permisos basado en roles
@@ -189,13 +193,16 @@ export function usePermissions() {
       ]),
 
       // ==================== TELEMERCADEO ====================
-      // Cola de trabajo (solo lectura). Mismos roles que GET
-      // /api/telemercadeo/cola y la ruta /comercial/telemercadeo.
-      verTelemercadeo: () => auth.hasAnyRole([
-        'SUPER_ADMIN',
-        'GERENCIA',
-        'COMERCIAL'
-      ]),
+      // Cola de trabajo (solo lectura): SUPER_ADMIN, GERENCIA y COMERCIAL con
+      // agente ASESOR_TELEMERCADEO (igual que la ruta /comercial/telemercadeo).
+      // Ojo: GET /api/telemercadeo/cola aún deja pasar a cualquier COMERCIAL.
+      verTelemercadeo: () => puedeVerTelemercadeo(auth.user),
+
+      // Grupo "Telemercadeo" del menú: visible si se ve alguno de sus links.
+      verMenuTelemercadeo: () =>
+        esAsesorTelemercadeo(auth.user) ||
+        puedeVerTelemercadeo(auth.user) ||
+        puedeControlTelemercadeo(auth.user),
 
       // Gestiones de Telemercadeo ("Mi gestión"): solo COMERCIAL cuyo agente
       // es ASESOR_TELEMERCADEO (agenteTipo de login / me). El backend exige

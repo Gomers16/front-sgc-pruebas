@@ -126,11 +126,9 @@
         <v-list-item title="Turnos Trámites" :to="{ path: '/tramites/turnos-tramites' }" link />
       </v-list-group>
 
-      <!-- Comercial: visible si se ve algún hijo. Los hijos de siempre llevan
-           can.verComercial() para no cambiar quién los ve; Telemercadeo usa
-           solo su propio gate. -->
+      <!-- Comercial -->
       <v-list-group
-        v-if="can.verComercial() || can.verTelemercadeo() || can.gestionarTelemercadeo() || can.controlTelemercadeo()"
+        v-if="can.verComercial()"
         value="comercial"
         prepend-icon="mdi-briefcase-variant-outline"
         class="nav-item"
@@ -190,35 +188,6 @@
 
           <v-list-item title="Listado" :to="{ path: '/comercial/convenios' }" link />
         </v-list-group>
-
-        <!-- Telemercadeo: gate propio (verTelemercadeo), no hereda verComercial -->
-        <v-list-item
-          v-if="can.verTelemercadeo()"
-          prepend-icon="mdi-phone-outgoing"
-          title="Telemercadeo"
-          :to="{ name: 'ComercialTelemercadeo' }"
-          class="nav-item"
-          color="#FACC15"
-          link
-        />
-        <v-list-item
-          v-if="can.gestionarTelemercadeo()"
-          prepend-icon="mdi-headset"
-          title="Mi gestión"
-          :to="{ name: 'TelemercadeoMiGestion' }"
-          class="nav-item"
-          color="#FACC15"
-          link
-        />
-        <v-list-item
-          v-if="can.controlTelemercadeo()"
-          prepend-icon="mdi-chart-box-outline"
-          title="Control de Telemercadeo"
-          :to="{ name: 'TelemercadeoControl' }"
-          class="nav-item"
-          color="#FACC15"
-          link
-        />
 
         <!-- Prospectos -->
         <v-list-group
@@ -326,6 +295,42 @@
           />
         </v-list-group>
 
+      </v-list-group>
+
+      <!-- Telemercadeo: grupo propio. Asesor de Telemercadeo (COMERCIAL +
+           agente ASESOR_TELEMERCADEO), SUPER_ADMIN y GERENCIA. -->
+      <v-list-group
+        v-if="can.verMenuTelemercadeo()"
+        value="telemercadeo"
+        prepend-icon="mdi-phone-outgoing"
+        class="nav-item"
+        color="#FACC15"
+      >
+        <template #activator="{ props }">
+          <v-list-item v-bind="props" title="Telemercadeo" />
+        </template>
+
+        <v-list-item
+          v-if="can.gestionarTelemercadeo()"
+          prepend-icon="mdi-headset"
+          title="Mi gestión"
+          :to="{ name: 'TelemercadeoMiGestion' }"
+          link
+        />
+        <v-list-item
+          v-if="can.verTelemercadeo()"
+          prepend-icon="mdi-format-list-bulleted"
+          title="Cola de Telemercadeo"
+          :to="{ name: 'ComercialTelemercadeo' }"
+          link
+        />
+        <v-list-item
+          v-if="can.controlTelemercadeo()"
+          prepend-icon="mdi-chart-box-outline"
+          title="Control de Telemercadeo"
+          :to="{ name: 'TelemercadeoControl' }"
+          link
+        />
       </v-list-group>
 
       <!-- Gestión Documental -->
