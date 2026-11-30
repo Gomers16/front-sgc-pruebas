@@ -426,6 +426,45 @@
         </div>
       </v-card-text>
     </v-card>
+
+    <!-- 9. Telemercadeo -->
+    <v-card elevation="6" class="rounded-xl mb-4">
+      <v-card-title class="d-flex align-center py-3">
+        <v-avatar size="32" class="mr-2" color="blue-darken-3"><v-icon size="18">mdi-phone-in-talk</v-icon></v-avatar>
+        <div>
+          <div class="text-subtitle-1 font-weight-bold">9. Telemercadeo</div>
+          <div class="text-caption text-medium-emphasis">
+            Mismo cálculo que Control de Telemercadeo → Resumen, para el rango y la sede del informe. Sin comisiones:
+            los dateos de Telemercadeo no generan comisión.
+          </div>
+        </div>
+      </v-card-title>
+      <v-divider />
+      <v-card-text>
+        <div v-if="avisoTele" class="text-body-2 text-medium-emphasis">{{ avisoTele }}</div>
+        <template v-else>
+          <div class="text-subtitle-2 font-weight-bold mb-2">Embudo</div>
+          <v-row dense>
+            <v-col v-for="k in kpisTele" :key="k.label" cols="6" sm="3">
+              <div class="text-caption text-medium-emphasis">{{ k.label }}</div>
+              <div class="font-weight-bold" :class="k.tipo === 'conteo' ? 'text-h6' : 'text-body-1'">{{ k.valor }}</div>
+            </v-col>
+          </v-row>
+
+          <div class="text-subtitle-2 font-weight-bold mt-4 mb-1">Por asesor de Telemercadeo</div>
+          <v-data-table density="compact" :headers="headersTele('Asesor')" :items="filasAsesoresTele" hide-default-footer :items-per-page="-1" />
+
+          <div class="text-subtitle-2 font-weight-bold mt-4 mb-1">Por origen</div>
+          <v-data-table density="compact" :headers="headersTele('Origen')" :items="filasOrigenesTele" hide-default-footer :items-per-page="-1" />
+
+          <div class="text-subtitle-2 font-weight-bold mt-4 mb-1">Por medio</div>
+          <v-data-table density="compact" :headers="headersTele('Medio')" :items="filasMediosTele" hide-default-footer :items-per-page="-1" />
+        </template>
+        <div v-if="estadoTele !== 'NO_DISPONIBLE'" class="text-caption text-medium-emphasis mt-3">
+          {{ NOTA_TURNOS_TELE }}
+        </div>
+      </v-card-text>
+    </v-card>
   </div>
 </template>
 
@@ -445,6 +484,7 @@ import type {
   ProduccionLiderResponse,
   ReconciliacionRtmResponse,
   ResumenContableResponse,
+  SuperInformeTelemercadeoResponse,
 } from '@/services/reportesAdminService'
 import {
   filasTablaResumenContable,
@@ -452,6 +492,15 @@ import {
   type FilaTablaResumenContable,
 } from './superInformeResumenContable'
 import { textoMetaPesos, textoMetaVehiculos } from './superInformeMetaComercial'
+import {
+  NOTA_TURNOS_TELE,
+  avisoSeccionTele,
+  estadoSeccionTele,
+  filasAsesorTele,
+  filasMedioTele,
+  filasOrigenTele,
+  kpisEmbudoTele,
+} from './superInformeTelemercadeo'
 
 export interface SuperInformePreviewDatos {
   fechaInicio: string
@@ -468,6 +517,7 @@ export interface SuperInformePreviewDatos {
   produccionLider: ProduccionLiderResponse
   reconciliacionRtm: ReconciliacionRtmResponse
   resumenContable: ResumenContableResponse
+  telemercadeo: SuperInformeTelemercadeoResponse
 }
 
 const props = defineProps<{ datos: SuperInformePreviewDatos }>()
@@ -754,5 +804,24 @@ const headersResumenContable = [
 const filasResumenContable = computed(() => filasTablaResumenContable(props.datos.resumenContable))
 function rowPropsResumenContable({ item }: { item: FilaTablaResumenContable }) {
   return item.resaltada ? { class: 'font-weight-bold' } : {}
+}
+
+/* ===== 9. Telemercadeo ===== */
+const estadoTele = computed(() => estadoSeccionTele(props.datos.telemercadeo))
+const avisoTele = computed(() => avisoSeccionTele(props.datos.telemercadeo))
+const kpisTele = computed(() =>
+  props.datos.telemercadeo.totales ? kpisEmbudoTele(props.datos.telemercadeo.totales) : []
+)
+const filasAsesoresTele = computed(() => filasAsesorTele(props.datos.telemercadeo))
+const filasOrigenesTele = computed(() => filasOrigenTele(props.datos.telemercadeo))
+const filasMediosTele = computed(() => filasMedioTele(props.datos.telemercadeo))
+function headersTele(primera: string) {
+  return [
+    { title: primera, key: 'nombre' },
+    { title: 'Gestiones', key: 'gestiones', align: 'end' as const },
+    { title: 'Dateos', key: 'dateos', align: 'end' as const },
+    { title: 'Exitosos', key: 'exitosos', align: 'end' as const },
+    { title: 'Turnos', key: 'turnos', align: 'end' as const },
+  ]
 }
 </script>

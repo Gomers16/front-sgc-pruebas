@@ -1,4 +1,5 @@
 import { AVISO_SOLO_LECTURA, cabecerasSede, frenarEscrituraEnTodas } from '@/services/sedeActiva'
+import type { Embudo, MedioGestion } from '@/services/telemercadeoService'
 // src/services/reportesAdminService.ts
 const BASE = import.meta.env.VITE_API_BASE_URL
   ? `${import.meta.env.VITE_API_BASE_URL.replace(/\/$/, '')}/api`
@@ -416,6 +417,35 @@ export async function getResumenContable(
   fechaFin: string
 ): Promise<ResumenContableResponse> {
   return apiFetch<ResumenContableResponse>('/reportes-admin/super-informe/resumen-contable', {
+    query: { fecha_inicio: fechaInicio, fecha_fin: fechaFin },
+  })
+}
+
+/**
+ * Sección 9 del Súper Informe: mismo cálculo que Control de Telemercadeo →
+ * Resumen (GET /api/telemercadeo/resumen), sin metas ni dinero.
+ */
+export type ConteosTelemercadeo = Embudo
+
+export interface SuperInformeTelemercadeoResponse {
+  fecha_inicio: string
+  fecha_fin: string
+  /** false si el rango no se puede calcular (mismo tope que Control: 2 años). */
+  disponible: boolean
+  motivo: string | null
+  /** true si gestiones, dateos, exitosos y turnos son 0 en el período. */
+  sin_datos: boolean
+  totales: ConteosTelemercadeo | null
+  por_asesor: (ConteosTelemercadeo & { agente_id: number; nombre: string; activo: boolean })[]
+  por_origen: (ConteosTelemercadeo & { origen_id: number; codigo: string; nombre: string })[]
+  por_medio: (ConteosTelemercadeo & { medio: MedioGestion })[]
+}
+
+export async function getSuperInformeTelemercadeo(
+  fechaInicio: string,
+  fechaFin: string
+): Promise<SuperInformeTelemercadeoResponse> {
+  return apiFetch<SuperInformeTelemercadeoResponse>('/reportes-admin/super-informe/telemercadeo', {
     query: { fecha_inicio: fechaInicio, fecha_fin: fechaFin },
   })
 }
