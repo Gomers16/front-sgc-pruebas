@@ -158,7 +158,7 @@ pendientes de seguimiento, historial y registro de gestiones.
         <v-icon class="mr-2">mdi-history</v-icon>
         Historial de mis gestiones
       </v-card-title>
-      <GestionesTabla ref="tablaRef" modo="asesor" @datear="datear" />
+      <GestionesTabla ref="tablaRef" modo="asesor" :placa-inicial="placaQuery" @datear="datear" />
     </v-card>
     </v-window-item>
 
@@ -184,7 +184,7 @@ pendientes de seguimiento, historial y registro de gestiones.
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { HttpError } from '@/services/http'
 import {
   getMiResumen,
@@ -214,6 +214,9 @@ const router = useRouter()
 
 /* ── Pestañas: la ficha se monta la primera vez que se abre ── */
 const tab = ref<'seguimiento' | 'ficha'>('seguimiento')
+// 🆕 ?placa=… (enlace "Ver gestión" desde el detalle del dateo): historial filtrado.
+const route = useRoute()
+const placaQuery = typeof route.query.placa === 'string' ? route.query.placa : null
 const fichaVista = ref(false)
 watch(tab, (t) => {
   if (t === 'ficha') fichaVista.value = true

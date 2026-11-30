@@ -43,8 +43,10 @@
                   variant="outlined"
                   :density="$vuetify.display.xs ? 'compact' : 'comfortable'"
                   prepend-inner-icon="mdi-source-branch"
-                  :disabled="!editando"
-                  :readonly="!editando"
+                  :disabled="!editando || esTele"
+                  :readonly="!editando || esTele"
+                  :hint="editando && esTele ? 'Un dateo de Telemercadeo no cambia de canal.' : ''"
+                  :persistent-hint="editando && esTele"
                 />
               </v-col>
 
@@ -91,7 +93,7 @@
               <!-- Agente: editable solo con gestionarDateos() -->
               <v-col cols="12">
                 <v-autocomplete
-                  v-if="editando && can.gestionarDateos()"
+                  v-if="editando && can.gestionarDateos() && !esTele"
                   v-model="form.agente_id"
                   :items="agentes"
                   item-title="nombre"
@@ -114,7 +116,7 @@
               <!-- Convenio: editable solo con gestionarDateos() -->
               <v-col cols="12">
                 <v-autocomplete
-                  v-if="editando && can.gestionarDateos()"
+                  v-if="editando && can.gestionarDateos() && !esTele"
                   v-model="form.convenio_id"
                   :items="conveniosAll"
                   :item-title="etiquetaConvenio"
@@ -283,8 +285,8 @@
                   prepend-inner-icon="mdi-tag-text"
                   clearable
                   :loading="descuentosLoading"
-                  :disabled="!editando"
-                  :readonly="!editando"
+                  :disabled="!editando || esTele"
+                  :readonly="!editando || esTele"
                   hint="Selecciona el tipo de descuento que aplica a este dateo."
                   :persistent-hint="editando"
                 />
@@ -300,7 +302,7 @@
               </v-col>
 
               <!-- ++ AVANCE: Comprobante (solo si descuento AVANCE + COMERCIAL + editando) ++ -->
-              <v-col v-if="debeSubirComprobante && editando" cols="12">
+              <v-col v-if="debeSubirComprobante && editando && !esTele" cols="12">
                 <v-file-input
                   v-model="comprobanteAvanceFile"
                   label="Comprobante WhatsApp *"
@@ -360,6 +362,7 @@
             </template>
 
             <v-btn
+              v-if="can.gestionarDateos()"
               color="error"
               variant="tonal"
               @click="openEliminar"
@@ -370,6 +373,58 @@
               Eliminar
             </v-btn>
           </v-card-actions>
+        </v-card>
+      </v-col>
+
+      <!-- 🆕 Telemercadeo: origen, gestión, ciclo y "sin comisión" como regla -->
+      <v-col v-if="esTele" cols="12">
+        <v-card elevation="4" class="rounded-lg rounded-sm-xl">
+          <v-card-title class="d-flex align-center flex-wrap pa-3 pa-sm-4" style="gap:8px">
+            <v-icon color="deep-orange-darken-2">mdi-phone-in-talk</v-icon>
+            <span class="text-subtitle-2 text-sm-subtitle-1 font-weight-bold">Telemercadeo</span>
+            <v-spacer />
+            <v-chip size="small" color="blue-grey" variant="tonal" prepend-icon="mdi-information-outline">
+              {{ CHIP_SIN_COMISION_TELE }}
+            </v-chip>
+          </v-card-title>
+          <v-divider />
+          <v-card-text class="pa-3 pa-sm-4">
+            <v-row class="g-2">
+              <v-col cols="12" sm="4">
+                <div class="text-caption text-medium-emphasis">Origen</div>
+                <div class="text-body-2 font-weight-medium">{{ dateo?.telemercadeo_origen?.nombre || '—' }}</div>
+              </v-col>
+              <template v-if="dateo?.gestion">
+                <v-col cols="12" sm="4">
+                  <div class="text-caption text-medium-emphasis">Gestión</div>
+                  <div class="text-body-2 font-weight-medium">
+                    #{{ dateo.gestion.id }} · {{ medioGestionTele(dateo.gestion) }}
+                  </div>
+                  <div class="text-caption">{{ fmt(dateo.gestion.created_at) }}</div>
+                </v-col>
+                <v-col cols="12" sm="4">
+                  <div class="text-caption text-medium-emphasis">Registrada por</div>
+                  <div class="text-body-2 font-weight-medium">{{ dateo.gestion.usuario_nombre || '—' }}</div>
+                </v-col>
+                <v-col cols="12" sm="8">
+                  <div class="text-caption text-medium-emphasis">Ciclo de seguimiento</div>
+                  <div class="text-body-2">{{ textoCicloTele(dateo.gestion) }}</div>
+                </v-col>
+                <v-col v-if="rutaGestion" cols="12" sm="4" class="d-flex align-end">
+                  <v-btn :to="rutaGestion" size="small" variant="tonal" color="primary" prepend-icon="mdi-open-in-new">
+                    Ver gestión
+                  </v-btn>
+                </v-col>
+              </template>
+              <v-col v-else cols="12" sm="8">
+                <div class="text-caption text-medium-emphasis">Gestión</div>
+                <div class="text-body-2">Sin gestión vinculada (dateo registrado sin pasar por "Mi gestión").</div>
+              </v-col>
+              <v-col cols="12">
+                <div class="text-caption text-medium-emphasis">{{ NOTA_SIN_COMISION_TELE }}</div>
+              </v-col>
+            </v-row>
+          </v-card-text>
         </v-card>
       </v-col>
 
@@ -626,6 +681,15 @@ import descuentosService from '@/services/descuentosService'
 import type { Descuento } from '@/services/descuentosService'
 import serviciosService from '@/services/Servicios_service'
 import { FacturacionService } from '@/services/facturacion_service'
+import { useAuthStore } from '@/stores/AuthStore'
+import {
+  CHIP_SIN_COMISION_TELE,
+  NOTA_SIN_COMISION_TELE,
+  esDateoTele,
+  medioGestionTele,
+  rutaGestionTele,
+  textoCicloTele,
+} from './dateoTele'
 import { usePermissions } from '@/composables/usePermissions'
 import { CaptacionDateosService } from '@/services/captacion_dateos_service'
 
@@ -655,6 +719,13 @@ const canalItems = [
   { title: 'Fachada', value: 'FACHADA' },
   { title: 'Redes sociales', value: 'REDES' },
 ]
+
+/* ===== 🆕 Telemercadeo (2026-11-30) ===== */
+// Canal, agente, convenio, descuento y avance bloqueados (el backend responde
+// 409 TELE_DATEO_NO_EDITABLE); bloque con origen, gestión y ciclo.
+const authStore = useAuthStore()
+const esTele = computed(() => esDateoTele(dateo.value))
+const rutaGestion = computed(() => rutaGestionTele(dateo.value?.gestion, authStore.user))
 
 /* ===== Campos sensibles (agente/convenio/servicio) — editables solo con gestionarDateos ===== */
 interface AgenteItem {

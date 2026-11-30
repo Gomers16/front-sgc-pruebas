@@ -65,6 +65,20 @@
           <v-col cols="6" sm="4" md="2">
             <v-select v-model="filters.canal" :items="canalItems" label="Canal" variant="outlined" density="compact" hide-details />
           </v-col>
+          <!-- 🆕 Origen de Telemercadeo (CONTABILIDAD ve el origen en la columna, sin filtro) -->
+          <v-col v-if="filters.canal === 'TELE' && puedeFiltrarOrigen" cols="6" sm="4" md="2">
+            <v-select
+              v-model="filters.telemercadeoOrigenId"
+              :items="origenesTele"
+              item-title="nombre"
+              item-value="id"
+              label="Origen"
+              variant="outlined"
+              density="compact"
+              hide-details
+              clearable
+            />
+          </v-col>
          <v-col cols="12" sm="4" md="3">
   <div class="d-flex align-center gap-1" style="flex-wrap:wrap; padding: 4px 0">
     <v-chip
@@ -279,9 +293,16 @@
           </div>
         </template>
 
-        <!-- Canal fijo: ASESOR -->
-        <template #item.canal>
-          <v-chip size="small" variant="flat">ASESOR</v-chip>
+        <!-- Canal real del dateo; en Telemercadeo, el origen debajo -->
+        <template #item.canal="{ item }">
+          <div class="d-flex flex-column align-start" style="gap:2px">
+            <v-chip size="small" variant="flat" :class="{ 'agent-type--tele': esDateoTele(item) }">
+              {{ etiquetaCanalDateo(item.canal) }}
+            </v-chip>
+            <span v-if="item.telemercadeo_origen" class="text-caption text-medium-emphasis">
+              {{ item.telemercadeo_origen.nombre }}
+            </span>
+          </div>
         </template>
 
         <!-- Agente -->
@@ -343,7 +364,7 @@
         <template #item.resultado="{ item }">
           <div class="d-flex align-center justify-center" style="gap:4px">
             <v-chip
-              v-if="item.resultado === 'RE_DATEAR'"
+              v-if="item.resultado === 'RE_DATEAR' && !esDateoTele(item)"
               :color="chipColorResultado(item.resultado)"
               size="small"
               variant="flat"
@@ -1101,6 +1122,16 @@ import { CaptacionDateosService } from '@/services/captacion_dateos_service'
 import { uploadImage } from '@/services/uploadsService'
 import { HttpError } from '@/services/http'
 import { usePermissions } from '@/composables/usePermissions'
+import { useAuthStore } from '@/stores/AuthStore'
+import { getCatalogosTele, type OrigenTele } from '@/services/telemercadeoService'
+import {
+  CANAL_ITEMS_LISTADO,
+  CANAL_LISTADO_DEFAULT,
+  esDateoTele,
+  etiquetaCanalDateo,
+  puedeFiltrarOrigenTele,
+  type CanalListado,
+} from './dateoTele'
 import ConfirmarDialogo from '@/components/UI/ConfirmarDialogo.vue'
 
 const { can } = usePermissions()
@@ -1112,8 +1143,9 @@ const router = useRouter()
 const filters = ref<{
   placa: string
   telefono: string
-  canal: 'ASESOR'
+  canal: CanalListado
   tipoAgente: '' | 'COMERCIAL' | 'CONVENIO'
+  telemercadeoOrigenId: number | null
   agenteId: number | null
   convenioId: number | null
   resultado: ResultadoDateo | ''
@@ -1122,8 +1154,9 @@ const filters = ref<{
 }>({
   placa: '',
   telefono: '',
-  canal: 'ASESOR',
+  canal: CANAL_LISTADO_DEFAULT,
   tipoAgente: '',
+  telemercadeoOrigenId: null,
   agenteId: null,
   convenioId: null,
   resultado: '',
@@ -1481,7 +1514,28 @@ onBeforeUnmount(() => {
   if (redatearPreviewUrl.value) URL.revokeObjectURL(redatearPreviewUrl.value)
 })
 
-const canalItems = [{ title: 'Asesor', value: 'ASESOR' as const }]
+// 🆕 "Asesor" (default, lo de siempre) o "Telemercadeo".
+const canalItems = CANAL_ITEMS_LISTADO
+
+/* ── Origen de Telemercadeo (filtro) ── */
+const authStore = useAuthStore()
+const puedeFiltrarOrigen = computed(() => puedeFiltrarOrigenTele(authStore.user))
+const origenesTele = ref<OrigenTele[]>([])
+async function cargarOrigenesTele() {
+  if (!puedeFiltrarOrigen.value || origenesTele.value.length) return
+  try {
+    origenesTele.value = (await getCatalogosTele()).origenes
+  } catch {
+    origenesTele.value = []
+  }
+}
+watch(
+  () => filters.value.canal,
+  (c) => {
+    if (c === 'TELE') void cargarOrigenesTele()
+    else filters.value.telemercadeoOrigenId = null
+  },
+)
 
 const tipoAgenteItems = [
   { title: 'Todos', value: '' },
@@ -1710,7 +1764,9 @@ async function loadItems() {
       perPage: itemsPerPage.value,
       placa: filters.value.placa || undefined,
       telefono: filters.value.telefono || undefined,
-      canal: 'ASESOR',
+      canal: filters.value.canal,
+      telemercadeoOrigenId:
+        filters.value.canal === 'TELE' ? (filters.value.telemercadeoOrigenId ?? undefined) : undefined,
       agenteId: filters.value.agenteId || undefined,
       convenioId: filters.value.convenioId || undefined,
       resultado: (filters.value.resultado as ResultadoDateo) || undefined,
@@ -1739,8 +1795,9 @@ function resetFilters() {
   filters.value = {
     placa: '',
     telefono: '',
-    canal: 'ASESOR',
+    canal: CANAL_LISTADO_DEFAULT,
     tipoAgente: '',
+    telemercadeoOrigenId: null,
     agenteId: null,
     convenioId: null,
     resultado: '',

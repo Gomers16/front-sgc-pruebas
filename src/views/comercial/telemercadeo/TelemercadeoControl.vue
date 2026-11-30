@@ -37,6 +37,7 @@ ciclos (autorizar seguimiento extra) y Metas y configuración.
             :agente-id-inicial="drill.agenteId"
             :desde-inicial="drill.desde"
             :hasta-inicial="drill.hasta"
+            :placa-inicial="drill.placa"
             @autorizar="abrirAutorizar"
           />
         </v-window-item>
@@ -83,6 +84,7 @@ ciclos (autorizar seguimiento extra) y Metas y configuración.
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { usePermissions } from '@/composables/usePermissions'
 import { HttpError } from '@/services/http'
 import {
@@ -97,10 +99,20 @@ import GestionesTabla from './components/GestionesTabla.vue'
 
 const { can } = usePermissions()
 
-const tab = ref<'resumen' | 'gestiones' | 'metas'>('resumen')
+// 🆕 ?tab=gestiones&placa=… (enlace "Ver gestión" desde el detalle del dateo).
+const route = useRoute()
+const placaQuery = typeof route.query.placa === 'string' ? route.query.placa : null
+const tab = ref<'resumen' | 'gestiones' | 'metas'>(
+  route.query.tab === 'gestiones' || placaQuery ? 'gestiones' : 'resumen',
+)
 const asesores = ref<AsesorTele[]>([])
 const errorAsesores = ref('')
-const drill = reactive({ agenteId: null as number | null, desde: null as string | null, hasta: null as string | null })
+const drill = reactive({
+  agenteId: null as number | null,
+  desde: null as string | null,
+  hasta: null as string | null,
+  placa: placaQuery,
+})
 const tablaRef = ref<InstanceType<typeof GestionesTabla> | null>(null)
 const snackbar = ref({ show: false, text: '', color: 'success' })
 

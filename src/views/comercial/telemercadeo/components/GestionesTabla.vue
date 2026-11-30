@@ -139,7 +139,9 @@ cuyo ciclo está abierto y numero_en_ciclo ya alcanzó el límite.
           Próx. contacto {{ fmtFecha(item.proximo_contacto_at) }}
         </div>
         <div v-if="item.captacion_dateo_id" class="text-caption">
-          Dateo #{{ item.captacion_dateo_id }}<template v-if="item.dateo_resultado"> · {{ item.dateo_resultado }}</template>
+          <router-link :to="{ name: 'ComercialDateoDetalle', params: { id: item.captacion_dateo_id } }">
+            Dateo #{{ item.captacion_dateo_id }}
+          </router-link><template v-if="item.dateo_resultado"> · {{ item.dateo_resultado }}</template>
         </div>
       </template>
       <template #item.seguimiento="{ item }">
@@ -235,8 +237,10 @@ const props = withDefaults(
     agenteIdInicial?: number | null
     desdeInicial?: string | null
     hastaInicial?: string | null
+    /** 🆕 Placa inicial (enlace desde el detalle del dateo). */
+    placaInicial?: string | null
   }>(),
-  { asesores: () => [], agenteIdInicial: null, desdeInicial: null, hastaInicial: null },
+  { asesores: () => [], agenteIdInicial: null, desdeInicial: null, hastaInicial: null, placaInicial: null },
 )
 
 const emit = defineEmits<{ datear: [Gestion]; autorizar: [Gestion] }>()
@@ -251,7 +255,7 @@ const filtros = reactive({
   agente_id: props.agenteIdInicial as number | null,
   desde: props.desdeInicial as string | null,
   hasta: props.hastaInicial as string | null,
-  placa: '' as string | null,
+  placa: (props.placaInicial ?? '') as string | null,
   medio: null as MedioGestion | null,
   origen_id: null as number | null,
   resultado: null as ResultadoGestion | null,

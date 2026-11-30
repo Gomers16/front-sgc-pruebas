@@ -102,6 +102,40 @@ export interface Dateo extends DateoImagenMeta {
   estado_comision?: 'PENDIENTE' | 'APROBADA' | 'PAGADA' | 'ANULADA' | null
   desglose_comision?: { label: string; monto: number }[]
   comisiones?: { id: number; estado: string; generado_at: string | null; monto: number }[]
+
+  /** 🆕 Telemercadeo (2026-11-30): canal TELE, agente de Telemercadeo o con gestión. */
+  es_telemercadeo?: boolean
+  telemercadeo_origen_id?: number | null
+  telemercadeo_origen?: OrigenTeleDateo | null
+  /** Listado: id de la gestión que originó el dateo. */
+  gestion_id?: number | null
+  /** Detalle: resumen de la gestión y su ciclo. */
+  gestion?: GestionDelDateo | null
+}
+
+export interface OrigenTeleDateo {
+  id: number
+  codigo: string
+  nombre: string
+}
+
+export interface GestionDelDateo {
+  id: number
+  created_at: string | null
+  usuario_id: number
+  usuario_nombre: string | null
+  agente_id: number
+  medio: string
+  resultado: string
+  numero_en_ciclo: number
+  placa: string
+  ciclo: {
+    id: number
+    numero_gestiones: number
+    abierto: boolean
+    cerrado_motivo: string | null
+    cerrado_at: string | null
+  } | null
 }
 
 export interface ListResponse<T> { data: T[]; total: number; page: number; perPage: number; lastPage: number }
@@ -114,6 +148,8 @@ export interface ListParams {
   canal?: CanalCaptacion | ''
   convenioId?: number
   agenteId?: number
+  /** 🆕 Origen de Telemercadeo (filtro). */
+  telemercadeoOrigenId?: number
   resultado?: ResultadoDateo | ''
   desde?: string
   hasta?: string
@@ -153,6 +189,7 @@ export async function listDateos(params: ListParams) {
     params: {
       ...params,
       convenio_id: params.convenioId,
+      telemercadeo_origen_id: params.telemercadeoOrigenId,
     },
   })
 
