@@ -311,17 +311,49 @@
             <v-row>
               <v-col cols="12" md="4">
                 <v-text-field v-model="subtotalDisplay" label="Subtotal" prefix="$"
+                              :bg-color="revisarTotal('subtotal') ? 'yellow-lighten-4' : undefined"
+                              :hint="hintTotal('subtotal')" persistent-hint
                               @focus="subtotalFocus" @blur="subtotalBlur" />
               </v-col>
               <v-col cols="12" md="4">
                 <v-text-field v-model="ivaDisplay" label="IVA" prefix="$"
+                              :bg-color="revisarTotal('iva') ? 'yellow-lighten-4' : undefined"
+                              :hint="hintTotal('iva')" persistent-hint
                               @focus="ivaFocus" @blur="ivaBlur" />
               </v-col>
               <v-col cols="12" md="4">
                 <v-text-field v-model="totalFacturaDisplay" label="Total factura" prefix="$"
+                              :bg-color="revisarTotal('totalFactura') ? 'yellow-lighten-4' : undefined"
+                              :hint="hintTotal('totalFactura')" persistent-hint
                               @focus="totalFacturaFocus" @blur="totalFacturaBlur" />
               </v-col>
             </v-row>
+
+            <!-- Subtotal + IVA no cuadra con el total: corrección propuesta por el OCR -->
+            <v-alert
+              v-if="sugerenciaTotales"
+              type="warning"
+              variant="tonal"
+              density="compact"
+              class="mt-3"
+            >
+              <div class="mb-2">
+                Subtotal + IVA no cuadra con el total. Posible lectura errada del OCR:
+              </div>
+              <ul class="ml-4 mb-2">
+                <li v-for="c in sugerenciaTotales.cambios" :key="c.campo">
+                  {{ ETIQUETA_TOTAL[c.campo] }}: leído <b>{{ fmt(c.leido) }}</b> → propuesto
+                  <b>{{ fmt(c.propuesto) }}</b>
+                </li>
+              </ul>
+              <div class="d-flex align-center" style="gap:8px">
+                <span class="text-caption">Compárelo con el ticket antes de aplicarlo.</span>
+                <v-spacer />
+                <v-btn size="small" color="warning" variant="flat" @click="aplicarSugerenciaTotales">
+                  Aplicar corrección
+                </v-btn>
+              </div>
+            </v-alert>
 
             <v-divider class="my-6" />
 
@@ -737,6 +769,12 @@ import {
 // ✅ FIX 2: obtenerUsuarios existe en UserService → no hace falta crear usuariosService
 import { obtenerUsuarios } from '@/services/UserService'
 import { upload } from '@/services/http'
+import {
+  camposConAdvertencia,
+  sugerenciaVigente,
+  type CampoTotal,
+  type ValidacionTotalesOcr,
+} from './totalesTicketOcr'
 
 /* ===================== Interfaces y tipos ===================== */
 interface FacturacionResult {
@@ -764,6 +802,7 @@ interface CamposOCR {
   hora?: string
   subtotal?: number | string
   iva?: number | string
+  retenciones?: number | string
   totalFactura?: number | string
   total?: number | string
   [key: string]: unknown
@@ -774,6 +813,7 @@ interface OCRResponse {
   text?: string
   message?: string
   campos?: CamposOCR
+  validacion?: { totales?: ValidacionTotalesOcr }
 }
 
 interface TurnoResponse {
@@ -849,6 +889,50 @@ const ocr = reactive({
   text: '',
 })
 const pinAmbiguo = ref(false)
+
+/* ===== Coherencia de totales: subtotal + IVA − retenciones = total ===== */
+const ocrTotales = ref<ValidacionTotalesOcr | null>(null)
+const retencionesOcr = ref(0)
+const valoresTotales = computed(() => ({
+  subtotal: form.subtotal,
+  iva: form.iva,
+  totalFactura: form.totalFactura,
+  retenciones: retencionesOcr.value,
+}))
+const camposTotalesRevisar = computed(() =>
+  camposConAdvertencia(valoresTotales.value, ocrTotales.value)
+)
+const sugerenciaTotales = computed(() =>
+  sugerenciaVigente(valoresTotales.value, ocrTotales.value)
+)
+const ETIQUETA_TOTAL: Record<CampoTotal, string> = {
+  subtotal: 'Subtotal',
+  iva: 'IVA',
+  totalFactura: 'Total factura',
+}
+function revisarTotal(campo: CampoTotal) {
+  return camposTotalesRevisar.value.includes(campo)
+}
+function hintTotal(campo: CampoTotal) {
+  if (!revisarTotal(campo)) return ''
+  const cambio = sugerenciaTotales.value?.cambios.find((c) => c.campo === campo)
+  return cambio
+    ? `⚠️ Posible lectura errada: ¿${fmt(cambio.propuesto)}?`
+    : '⚠️ Subtotal + IVA no cuadra con el total: verifique contra el ticket'
+}
+/** La cajera acepta la corrección propuesta (nunca se aplica sola). */
+function aplicarSugerenciaTotales() {
+  const s = sugerenciaTotales.value
+  if (!s) return
+  form.subtotal = s.subtotal
+  form.iva = s.iva
+  form.totalFactura = s.totalFactura
+  form.total = s.totalFactura
+  subtotalDisplay.value = fmt(s.subtotal)
+  ivaDisplay.value = fmt(s.iva)
+  totalFacturaDisplay.value = fmt(s.totalFactura)
+  totalDisplay.value = fmt(s.totalFactura)
+}
 
 /* ===================== Formulario ===================== */
 const form = reactive({
@@ -1122,8 +1206,8 @@ function parseTicket(txt: string) {
   m = asOne.match(/\bVEN(?:DEDOR)?[:\s]*([A-ZÁÉÍÓÚÑ ]{2,})/i)
   if (m) form.vendedor = m[1].trim()
 
-  // PREFIJO + CONSECUTIVO
-  m = asOne.match(/\b(FV|FE)[\s\-:]*[A-Z]*\s*[-:]?\s*(\d{2,6})\b/i)
+  // PREFIJO + CONSECUTIVO: "FV FE - 12174" → FE; "FV POS1 - 10525" → POS1
+  m = asOne.match(/\bFV[\s:.]*([A-Z]{1,4}\d?)\s*[-:]?\s*(\d{3,8})\b/i)
   if (m) {
     form.prefijo = m[1].toUpperCase()
     form.consecutivo = m[2]
@@ -1202,16 +1286,18 @@ function fillFromCampos(c?: CamposOCR) {
     if (fecha) form.fecha = fecha
     if (hora) { form.hora = hora; hora12.value = to12h(hora) }
   } else {
+    // Sin hora el backend manda solo la fecha (ya no inventa 00:00:00).
     setIf(c.fecha, (v) => form.fecha = String(v))
-    if (c.hora !== undefined) {
-      const h24 = normalizeHora(String(c.hora)) || to24hFrom12(String(c.hora))
+    setIf(c.hora, (v) => {
+      const h24 = normalizeHora(String(v)) || to24hFrom12(String(v))
       form.hora = h24
       hora12.value = h24 ? to12h(h24) : ''
-    }
+    })
   }
 
    pinAmbiguo.value = !!(c.pin && /[08]/.test(String(c.pin)))
 
+  retencionesOcr.value = Number(c.retenciones || 0)
   const sub = Number(c.subtotal || 0)
   const iva = Number(c.iva || 0)
   const tf  = Number(c.totalFactura || 0)
@@ -1837,6 +1923,7 @@ async function startLocalOCR(file: File) {
 
     ocr.status = 'done'
     ocr.progress = 100
+    ocrTotales.value = json.validacion?.totales ?? null
     if (json.campos) fillFromCampos(json.campos)
     else if (json.text) parseTicket(json.text)
     if (form.placa && !esServicioSimplificado.value) syncPlacaWithTurno()
@@ -1902,6 +1989,8 @@ function resetAll() {
   descuentoObservacion.value = ''
   resetConsecutivoDescuento()
   pinAmbiguo.value = false
+  ocrTotales.value = null
+  retencionesOcr.value = 0
 }
 
 /* ===================== Confirmación y Guardado ===================== */
