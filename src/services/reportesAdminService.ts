@@ -975,8 +975,9 @@ export interface ListadoConveniosPdfBody {
 
 export interface ListadoConveniosPdf {
   blob: Blob
-  /** "001", "002"… (encabezado X-Consecutivo o, si no llega, el nombre del archivo). */
-  consecutivo: string | null
+  /** Rango de consecutivos de las filas del PDF ("001" … "026"); null si no llegan los encabezados. */
+  consecutivoDesde: string | null
+  consecutivoHasta: string | null
   listadoId: number | null
   nombreArchivo: string
 }
@@ -994,10 +995,12 @@ export class ListadoConveniosError extends Error {
 }
 
 export const AVISO_LISTADO_SIN_SEDE =
-  'Para generar el listado escoge una sede en el encabezado (no "Todas las sedes"). No se usó ningún consecutivo.'
+  'Para generar el listado escoge una sede en el encabezado (no "Todas las sedes"). No se asignó ningún consecutivo.'
 
 /**
- * Genera un PDF NUEVO (gasta un consecutivo de la sede y la lista). No usa
+ * Genera un PDF NUEVO. Cada fila (convenio) lleva su consecutivo: conserva el
+ * que ya tenga en ese rango de fechas y lista; los demás toman los siguientes
+ * de la serie (sede, lista, año). No usa
  * apiFetchBlobPost porque aquí hacen falta el status, el code del 422 y los
  * encabezados de la respuesta. Con "Todas las sedes" no se llama al backend.
  */
@@ -1032,12 +1035,11 @@ export async function generarListadoConveniosPdf(
   const nombreArchivo =
     /filename="?([^";]+)"?/i.exec(disposicion)?.[1] ??
     `Listado_convenios_${body.tipo.toLowerCase()}.pdf`
-  const consecutivo =
-    res.headers.get('X-Consecutivo') ?? /_(\d{3,})\.pdf$/i.exec(nombreArchivo)?.[1] ?? null
   const id = Number(res.headers.get('X-Listado-Id'))
   return {
     blob: await res.blob(),
-    consecutivo,
+    consecutivoDesde: res.headers.get('X-Consecutivo-Desde'),
+    consecutivoHasta: res.headers.get('X-Consecutivo-Hasta'),
     listadoId: Number.isInteger(id) && id > 0 ? id : null,
     nombreArchivo,
   }

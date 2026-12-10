@@ -882,7 +882,7 @@
                   <v-tooltip
                     :text="listaConvenioActiva === 'TODAS'
                       ? 'Escoge Efectivo, Transferencia u Otros: cada PDF es de una sola lista.'
-                      : 'PDF de totales de la lista activa: de los convenios marcados en Exportar o, si no hay ninguno marcado, de toda la lista. Cada PDF usa un consecutivo nuevo.'"
+                      : 'PDF de totales de la lista activa: de los convenios marcados en Exportar o, si no hay ninguno marcado, de toda la lista. Cada convenio lleva su consecutivo: conserva el que ya tenga en este rango de fechas; los demás reciben uno nuevo.'"
                     location="top"
                     max-width="300"
                   >
@@ -5269,7 +5269,7 @@ const conveniosSeleccionadosListado = computed<number[]>(() => {
 const listadoPdfLoading = ref(false)
 async function generarListadoPdf() {
   const tipo = listaConvenioActiva.value
-  // Doble clic o lista "Todas": no se llama al backend (no se gasta consecutivo).
+  // Doble clic o lista "Todas": no se llama al backend (no se asignan consecutivos).
   if (listadoPdfLoading.value || tipo === 'TODAS' || !liquidacion.value.data) return
   listadoPdfLoading.value = true
   try {
@@ -5281,7 +5281,9 @@ async function generarListadoPdf() {
       ...(ids.length ? { convenio_ids: ids } : {}),
     })
     descargarBlob(res.blob, res.nombreArchivo)
-    snack.text = `Listado de ${NOMBRE_LISTA_CONVENIO[tipo]} N.º ${res.consecutivo ?? '—'} generado`
+    const { consecutivoDesde: desde, consecutivoHasta: hasta } = res
+    const numeros = !desde ? '' : desde === hasta || !hasta ? `: N.º ${desde}` : `: N.º ${desde} a ${hasta}`
+    snack.text = `Listado de ${NOMBRE_LISTA_CONVENIO[tipo]} generado${numeros}`
     snack.color = 'success'
     snack.show = true
   } catch (e) {
