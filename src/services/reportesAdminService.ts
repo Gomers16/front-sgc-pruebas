@@ -810,7 +810,18 @@ export interface LiquidacionConvenio extends ComisionConvenio, ConCedulaConvenio
   convenio_metodo_pago: string | null
   /** Lista del "Listado PDF": EFECTIVO, TRANSFERENCIA u OTROS (NULL/TARJETA/CHEQUE/otro). */
   tipo_listado: TipoListadoConvenio
+  /**
+   * El convenio es una fila del "Listado PDF" del período (tiene algo que
+   * cancelar). false → todas sus comisiones ANULADAS o valor $0: sale en la
+   * tabla ("Todas") pero no en los chips ni en el PDF. Ausente en backends
+   * anteriores (se toma como true).
+   */
+  en_listado?: boolean
+  causa_fuera_listado?: CausaFueraListado | null
 }
+
+/** Por qué un convenio de la tabla no entra al "Listado PDF". */
+export type CausaFueraListado = 'ANULADAS' | 'VALOR_CERO'
 
 export interface LiquidacionDescuentoTipo {
   codigo: string
@@ -980,6 +991,8 @@ export interface ListadoConveniosPdf {
   consecutivoHasta: string | null
   listadoId: number | null
   nombreArchivo: string
+  /** Ids pedidos de la lista sin nada que cancelar, que el backend omitió (X-Convenios-Omitidos). */
+  conveniosOmitidos: number[]
 }
 
 /** Error del listado con el status y el code del backend (400 sede "todas", 422 …). */
@@ -1042,6 +1055,10 @@ export async function generarListadoConveniosPdf(
     consecutivoHasta: res.headers.get('X-Consecutivo-Hasta'),
     listadoId: Number.isInteger(id) && id > 0 ? id : null,
     nombreArchivo,
+    conveniosOmitidos: (res.headers.get('X-Convenios-Omitidos') ?? '')
+      .split(',')
+      .map((v) => Number(v))
+      .filter((n) => Number.isInteger(n) && n > 0),
   }
 }
 

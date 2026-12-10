@@ -926,6 +926,10 @@
                 >
                   {{ l.titulo }} ({{ conteoListasConvenio[l.valor] }})
                 </v-chip>
+                <span v-if="conveniosSinListado" class="text-caption text-medium-emphasis ml-1">
+                  {{ conveniosSinListado === 1 ? '1 convenio' : `${conveniosSinListado} convenios` }}
+                  sin valor a cancelar (comisiones ANULADAS o $ 0): solo en "Todas", no entran al listado.
+                </span>
               </div>
               <v-table density="compact">
                 <thead>
@@ -988,7 +992,17 @@
                           @update:model-value="toggleFilaExport('convenios', i)"
                         />
                       </td>
-                      <td>{{ r.convenio_nombre }}</td>
+                      <td>
+                        {{ r.convenio_nombre }}
+                        <v-chip
+                          v-if="!entraAlListado(r)"
+                          size="x-small"
+                          variant="tonal"
+                          color="grey"
+                          class="ml-1"
+                          :title="r.causa_fuera_listado ? TEXTO_CAUSA_FUERA_LISTADO[r.causa_fuera_listado] : undefined"
+                        >Sin valor a cancelar</v-chip>
+                      </td>
                       <td class="text-no-wrap">
                         <v-chip
                           v-if="formatearCedulaConvenio(r.convenio_doc_numero) === CEDULA_PENDIENTE"
@@ -3845,6 +3859,16 @@ import {
   type ConflictoSinComision,
 } from './ticketOrigen'
 import { SIN_META_DEFINIDA, avanceMeta, bonoMeta, faltanteMeta, metaDelMes } from './metaMensual'
+import {
+  TEXTO_CAUSA_FUERA_LISTADO,
+  conteoListas,
+  conveniosFueraDeListados,
+  entraAlListado,
+  filaVisibleEnLista,
+  idsParaListado,
+  textoOmitidos,
+  type ListaConvenioChip,
+} from './listadoConvenios'
 import { CEDULA_PENDIENTE, formatearCedulaConvenio } from '@/utils/cedulaConvenio'
 import TurnoDetalleDialog, { type Turno as TurnoDetalle } from '@/components/rtm/TurnoDetalleDialog.vue'
 
@@ -5204,11 +5228,12 @@ const totalSeleccionadosExport = computed(() =>
 
 /* ── Listado PDF de convenios: listas por medio de pago ──
  * tipo_listado lo calcula el backend desde convenios.metodo_pago (EFECTIVO,
- * TRANSFERENCIA; NULL/TARJETA/CHEQUE/otro → OTROS). La tabla tiene una fila
- * por convenio + asesor comercial: conteos y selección van por convenio_id
- * (una fila del PDF por convenio). 'TODAS' es la vista de siempre: no genera
- * PDF porque cada PDF es de una sola lista. */
-type ListaConvenioChip = 'TODAS' | TipoListadoConvenio
+ * TRANSFERENCIA; NULL/TARJETA/CHEQUE/otro → OTROS) y en_listado dice si el
+ * convenio tiene algo que cancelar (es una fila del PDF). La tabla tiene una
+ * fila por convenio + asesor comercial: conteos y selección van por
+ * convenio_id (una fila del PDF por convenio). Reglas en ./listadoConvenios.
+ * 'TODAS' es la vista de siempre: no genera PDF porque cada PDF es de una
+ * sola lista. */
 const LISTAS_CONVENIO: { valor: ListaConvenioChip; titulo: string }[] = [
   { valor: 'TODAS', titulo: 'Todas' },
   { valor: 'EFECTIVO', titulo: 'Efectivo' },
@@ -5226,45 +5251,27 @@ function tituloListaConvenio(valor: ListaConvenioChip): string {
   return LISTAS_CONVENIO.find((l) => l.valor === valor)?.titulo ?? valor
 }
 
-function tipoListadoDeFila(r: LiquidacionConvenio): TipoListadoConvenio {
-  return r.tipo_listado ?? 'OTROS'
-}
-
 function filaVisibleListaConvenio(r: LiquidacionConvenio): boolean {
-  return listaConvenioActiva.value === 'TODAS' || tipoListadoDeFila(r) === listaConvenioActiva.value
+  return filaVisibleEnLista(r, listaConvenioActiva.value)
 }
 
-/** Convenios distintos por lista (lo que sería una fila del PDF). */
-const conteoListasConvenio = computed<Record<ListaConvenioChip, number>>(() => {
-  const ids: Record<ListaConvenioChip, Set<number>> = {
-    TODAS: new Set(),
-    EFECTIVO: new Set(),
-    TRANSFERENCIA: new Set(),
-    OTROS: new Set(),
-  }
-  for (const r of liquidacion.value.data?.convenios ?? []) {
-    ids.TODAS.add(r.convenio_id)
-    ids[tipoListadoDeFila(r)].add(r.convenio_id)
-  }
-  return {
-    TODAS: ids.TODAS.size,
-    EFECTIVO: ids.EFECTIVO.size,
-    TRANSFERENCIA: ids.TRANSFERENCIA.size,
-    OTROS: ids.OTROS.size,
-  }
-})
+/** Convenios distintos por chip (lo que sería una fila del PDF; "Todas" = la tabla). */
+const conteoListasConvenio = computed(() => conteoListas(liquidacion.value.data?.convenios ?? []))
 
-/** Convenios marcados en "Exportar" que son de la lista activa (los de otras listas no entran). */
-const conveniosSeleccionadosListado = computed<number[]>(() => {
-  const activa = listaConvenioActiva.value
-  if (activa === 'TODAS') return []
-  const rows = liquidacion.value.data?.convenios ?? []
-  const ids = [...liquidacionSeleccionExport.value.convenios]
-    .map((i) => rows[i])
-    .filter((r) => r && tipoListadoDeFila(r) === activa)
-    .map((r) => r.convenio_id)
-  return [...new Set(ids)]
-})
+/** Convenios de la tabla sin nada que cancelar (todas ANULADAS o $0): solo se ven en "Todas". */
+const conveniosSinListado = computed(() =>
+  conveniosFueraDeListados(liquidacion.value.data?.convenios ?? [])
+)
+
+/** Marcados en "Exportar", visibles (búsqueda/estado y chip) y del PDF de la lista activa. */
+const conveniosSeleccionadosListado = computed<number[]>(() =>
+  idsParaListado(
+    liquidacion.value.data?.convenios ?? [],
+    liquidacionSeleccionExport.value.convenios,
+    listaConvenioActiva.value,
+    (i) => filaVisibleBusqueda('convenios', i)
+  )
+)
 
 const listadoPdfLoading = ref(false)
 async function generarListadoPdf() {
@@ -5283,7 +5290,7 @@ async function generarListadoPdf() {
     descargarBlob(res.blob, res.nombreArchivo)
     const { consecutivoDesde: desde, consecutivoHasta: hasta } = res
     const numeros = !desde ? '' : desde === hasta || !hasta ? `: N.º ${desde}` : `: N.º ${desde} a ${hasta}`
-    snack.text = `Listado de ${NOMBRE_LISTA_CONVENIO[tipo]} generado${numeros}`
+    snack.text = `Listado de ${NOMBRE_LISTA_CONVENIO[tipo]} generado${numeros}${textoOmitidos(res.conveniosOmitidos)}`
     snack.color = 'success'
     snack.show = true
   } catch (e) {
