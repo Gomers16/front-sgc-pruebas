@@ -63,7 +63,9 @@ Este documento es una referencia completa del frontend, organizada por **módulo
 >
 > Actualizado: 2026-12-10 (**Liquidación RTM → Convenios: chips por medio de pago y botón "Listado PDF"**, pruebas, commits `3ecbb91` y `f3c23ad`, con push; backend `3c2c67a` y `8b6ee40`): `ComisionesList.vue` y `reportesAdminService.ts::generarListadoConveniosPdf()`. Detalle en **4.6 Comisiones → Listado PDF de convenios**.
 >
-> **Estado de sincronización (2026-11-23):** todo lo de pruebas hasta esta fecha (Telemercadeo, Multi-sede Fases 0–7, Importación Bogotá y `fix/telemercadeo-bogota`) está en **producción local** (`C:\dev`), salvo los tests (`__tests__`), que no se copian. Servidor real pendiente: subir el front junto con el backend (orden en `MAPA_DEL_SISTEMA_BACKEND.md`).
+> **Estado de sincronización (2026-12-10):** **producción local** (en este PC `C:\Users\Diego Gomez\front-sgc`, commit `565c071`) tiene el mismo contenido que pruebas en `841a5f1`, comparado byte a byte, salvo `deploy-front.bat`, `.mcp.json` y `src/views/Vistadesarrollo.vue`, que en disco se llama `VistaDesarrollo.vue` (mismo contenido). Las historias de git de `front-sgc` y `front-sgc-pruebas` son distintas, así que se sincroniza copiando archivos, con commit propio en `front-sgc`. **Servidor real:** tiene lo desplegado el **2026-12-03**, es decir, lo de pruebas hasta `30cdf61` (Telemercadeo del 30/11 y validación de totales del OCR del 01/12). **No** tiene lo del 2026-12-10 (chips y "Listado PDF" en Convenios); se sube junto con el backend y su migración 1823.
+>
+> **Estado de sincronización (2026-11-23, histórico):** todo lo de pruebas hasta esta fecha (Telemercadeo, Multi-sede Fases 0–7, Importación Bogotá y `fix/telemercadeo-bogota`) está en **producción local** (`C:\dev`), salvo los tests (`__tests__`), que no se copian. Servidor real pendiente: subir el front junto con el backend (orden en `MAPA_DEL_SISTEMA_BACKEND.md`). *(Desactualizado: el despliegue del 2026-12-03 lo subió; ver el estado de 2026-12-10.)*
 
 ## Índice
 
@@ -324,6 +326,7 @@ El corazón financiero del módulo comercial: cada venta atribuida a un asesor o
 - **Errores:** con "Todas las sedes" no llama al backend y avisa que se escoja una sede (no se asigna ningún consecutivo); 422 (convenio fuera de la lista, lista vacía) muestra el mensaje del backend como advertencia.
 - **Servicio:** `reportesAdminService.ts` — `generarListadoConveniosPdf()` (fetch propio: necesita status, `code` y headers), `ListadoConveniosError`, `AVISO_LISTADO_SIN_SEDE`, tipos `TipoListadoConvenio`, `ListadoConveniosPdf`.
 - Sin cambios: "Descargar Excel", "Exportar placas seleccionadas", "Pagar seleccionados".
+- **Diseño del PDF** (solo backend, el front no cambia; commits backend `d9407e8`, `a9e898c` y `3edd6a3`): tablas en cuadrícula, columna **Cédula** solo en transferencia y anchos ajustados. Detalle en `MAPA_DEL_SISTEMA_BACKEND.md` → Listado PDF de convenios.
 - **Pendientes:** la casilla "Pagar" del encabezado marca también filas ocultas por búsqueda, estado o chip (anterior a este cambio); no hay pantalla de historial ni de reimpresión de listados (el backend la tiene: `GET …/convenios-listado/:id/pdf` y `…/reimprimir`); **riesgo de rangos que se cruzan**: generar 01–07 y luego 01–31 (filtro Mensual) da dos números y dos valores a cancelar a los mismos convenios por las mismas comisiones (ver mapa del backend).
 
 ### 4.7 Comprobantes de pago
