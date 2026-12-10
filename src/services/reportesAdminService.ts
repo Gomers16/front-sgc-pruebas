@@ -1,4 +1,4 @@
-import { AVISO_SOLO_LECTURA, cabecerasSede, frenarEscrituraEnTodas } from '@/services/sedeActiva'
+import { AVISO_SOLO_LECTURA, cabecerasSede, esModoTodas, frenarEscrituraEnTodas } from '@/services/sedeActiva'
 import type { Embudo, MedioGestion } from '@/services/telemercadeoService'
 // src/services/reportesAdminService.ts
 const BASE = import.meta.env.VITE_API_BASE_URL
@@ -806,6 +806,10 @@ export interface LiquidacionConvenio extends ComisionConvenio, ConCedulaConvenio
   comision_ids: number[]
   comision_ids_pagables: number[]
   monto_pagable: number
+  /** convenios.metodo_pago tal cual (null = sin método). */
+  convenio_metodo_pago: string | null
+  /** Lista del "Listado PDF": EFECTIVO, TRANSFERENCIA u OTROS (NULL/TARJETA/CHEQUE/otro). */
+  tipo_listado: TipoListadoConvenio
 }
 
 export interface LiquidacionDescuentoTipo {
@@ -955,6 +959,88 @@ export interface ExportarPlacasBody {
 
 export async function exportarLiquidacionRtmPlacas(body: ExportarPlacasBody): Promise<Blob> {
   return apiFetchBlobPost('/reportes-admin/liquidacion-rtm/exportar-placas', body)
+}
+
+/* ============== Listado PDF de convenios (sección Convenios del modal) ============== */
+
+export type TipoListadoConvenio = 'EFECTIVO' | 'TRANSFERENCIA' | 'OTROS'
+
+export interface ListadoConveniosPdfBody {
+  fecha_inicio: string
+  fecha_fin: string
+  tipo: TipoListadoConvenio
+  /** Sin ids (o vacío) → toda la lista de ese tipo en el período. */
+  convenio_ids?: number[]
+}
+
+export interface ListadoConveniosPdf {
+  blob: Blob
+  /** "001", "002"… (encabezado X-Consecutivo o, si no llega, el nombre del archivo). */
+  consecutivo: string | null
+  listadoId: number | null
+  nombreArchivo: string
+}
+
+/** Error del listado con el status y el code del backend (400 sede "todas", 422 …). */
+export class ListadoConveniosError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public code: string | null = null
+  ) {
+    super(message)
+    this.name = 'ListadoConveniosError'
+  }
+}
+
+export const AVISO_LISTADO_SIN_SEDE =
+  'Para generar el listado escoge una sede en el encabezado (no "Todas las sedes"). No se usó ningún consecutivo.'
+
+/**
+ * Genera un PDF NUEVO (gasta un consecutivo de la sede y la lista). No usa
+ * apiFetchBlobPost porque aquí hacen falta el status, el code del 422 y los
+ * encabezados de la respuesta. Con "Todas las sedes" no se llama al backend.
+ */
+export async function generarListadoConveniosPdf(
+  body: ListadoConveniosPdfBody
+): Promise<ListadoConveniosPdf> {
+  if (esModoTodas()) throw new ListadoConveniosError(AVISO_LISTADO_SIN_SEDE, 400)
+
+  const token = sessionStorage.getItem('token') || localStorage.getItem('token')
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, cabecerasSede()) // multi-sede
+
+  const res = await fetch(`${BASE}/reportes-admin/liquidacion-rtm/convenios-listado/pdf`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    let code: string | null = null
+    try {
+      const err = (await res.json()) as Record<string, unknown>
+      if (typeof err?.message === 'string') message = err.message
+      if (typeof err?.code === 'string') code = err.code
+    } catch {}
+    if (res.status === 400 && esModoTodas()) message = AVISO_LISTADO_SIN_SEDE
+    throw new ListadoConveniosError(message, res.status, code)
+  }
+
+  const disposicion = res.headers.get('Content-Disposition') ?? ''
+  const nombreArchivo =
+    /filename="?([^";]+)"?/i.exec(disposicion)?.[1] ??
+    `Listado_convenios_${body.tipo.toLowerCase()}.pdf`
+  const consecutivo =
+    res.headers.get('X-Consecutivo') ?? /_(\d{3,})\.pdf$/i.exec(nombreArchivo)?.[1] ?? null
+  const id = Number(res.headers.get('X-Listado-Id'))
+  return {
+    blob: await res.blob(),
+    consecutivo,
+    listadoId: Number.isInteger(id) && id > 0 ? id : null,
+    nombreArchivo,
+  }
 }
 
 /* ======================= Historial de Liquidaciones ======================= */

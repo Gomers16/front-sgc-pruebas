@@ -878,15 +878,54 @@
                     </template>
                   </v-tooltip>
                 </div>
-                <v-btn
-                  size="x-small"
-                  color="success"
-                  variant="elevated"
-                  :disabled="!resumenSeleccionSeccion('convenios').ids.length"
-                  @click="pagarSeleccionSeccion('convenios')"
+                <div class="d-flex align-center gap-1">
+                  <v-tooltip
+                    :text="listaConvenioActiva === 'TODAS'
+                      ? 'Escoge Efectivo, Transferencia u Otros: cada PDF es de una sola lista.'
+                      : 'PDF de totales de la lista activa: de los convenios marcados en Exportar o, si no hay ninguno marcado, de toda la lista. Cada PDF usa un consecutivo nuevo.'"
+                    location="top"
+                    max-width="300"
+                  >
+                    <template #activator="{ props }">
+                      <span v-bind="props">
+                        <v-btn
+                          size="x-small"
+                          color="deep-purple"
+                          variant="tonal"
+                          prepend-icon="mdi-file-pdf-box"
+                          :loading="listadoPdfLoading"
+                          :disabled="listaConvenioActiva === 'TODAS' || !conteoListasConvenio[listaConvenioActiva]"
+                          @click="generarListadoPdf"
+                        >
+                          Listado PDF{{ conveniosSeleccionadosListado.length ? ` (${conveniosSeleccionadosListado.length})` : '' }}
+                        </v-btn>
+                      </span>
+                    </template>
+                  </v-tooltip>
+                  <v-btn
+                    size="x-small"
+                    color="success"
+                    variant="elevated"
+                    :disabled="!resumenSeleccionSeccion('convenios').ids.length"
+                    @click="pagarSeleccionSeccion('convenios')"
+                  >
+                    Pagar seleccionados{{ resumenSeleccionSeccion('convenios').ids.length ? ` (${formatCOP(resumenSeleccionSeccion('convenios').total)})` : '' }}
+                  </v-btn>
+                </div>
+              </div>
+              <!-- Listas por medio de pago (convenios.metodo_pago): filtran la tabla y
+                   definen de qué lista sale el "Listado PDF". -->
+              <div class="d-flex align-center gap-1 mb-2" style="flex-wrap:wrap">
+                <v-chip
+                  v-for="l in LISTAS_CONVENIO"
+                  :key="l.valor"
+                  size="small"
+                  :color="listaConvenioActiva === l.valor ? 'deep-purple' : undefined"
+                  :variant="listaConvenioActiva === l.valor ? 'flat' : 'outlined'"
+                  @click="listaConvenioActiva = l.valor"
                 >
-                  Pagar seleccionados{{ resumenSeleccionSeccion('convenios').ids.length ? ` (${formatCOP(resumenSeleccionSeccion('convenios').total)})` : '' }}
-                </v-btn>
+                  {{ l.titulo }} ({{ conteoListasConvenio[l.valor] }})
+                </v-chip>
               </div>
               <v-table density="compact">
                 <thead>
@@ -930,7 +969,7 @@
                 </thead>
                 <tbody>
                   <template v-for="(r, i) in liquidacion.data.convenios" :key="`${r.convenio_id}-${i}`">
-                    <tr v-show="filaVisibleBusqueda('convenios', i)" style="cursor:pointer" @click="toggleExpandFilaLiquidacion('convenios', i)">
+                    <tr v-show="filaVisibleBusqueda('convenios', i) && filaVisibleListaConvenio(r)" style="cursor:pointer" @click="toggleExpandFilaLiquidacion('convenios', i)">
                       <td>
                         <v-icon size="18">{{ liquidacionExpandido.convenios.has(i) ? 'mdi-chevron-up' : 'mdi-chevron-down' }}</v-icon>
                       </td>
@@ -967,7 +1006,7 @@
                         <v-chip v-for="e in estadosDistintos(r.estados)" :key="e" :color="estadoColor(e)" size="x-small" variant="flat" class="mr-1">{{ e }}</v-chip>
                       </td>
                     </tr>
-                    <tr v-if="liquidacionExpandido.convenios.has(i)" v-show="filaVisibleBusqueda('convenios', i)">
+                    <tr v-if="liquidacionExpandido.convenios.has(i)" v-show="filaVisibleBusqueda('convenios', i) && filaVisibleListaConvenio(r)">
                       <td colspan="9" class="pa-0">
                         <div class="pa-3" style="background:rgba(0,0,0,0.03)">
                           <div v-if="liquidacionDetalleLoading[`convenios-${i}`]" class="text-center py-2">
@@ -1021,10 +1060,13 @@
                   <tr v-if="!liquidacion.data.convenios.length">
                     <td colspan="9" class="text-center text-medium-emphasis">Sin comisiones RTM en este período</td>
                   </tr>
+                  <tr v-else-if="listaConvenioActiva !== 'TODAS' && !conteoListasConvenio[listaConvenioActiva]">
+                    <td colspan="9" class="text-center text-medium-emphasis">Sin convenios en esta lista para el período</td>
+                  </tr>
                 </tbody>
                 <tfoot>
                   <tr class="font-weight-bold" style="background:rgba(0,0,0,0.06)">
-                    <td colspan="6" class="text-right">TOTAL</td>
+                    <td colspan="6" class="text-right">TOTAL{{ listaConvenioActiva === 'TODAS' ? '' : ` (${tituloListaConvenio(listaConvenioActiva)})` }}</td>
                     <td class="text-right">{{ totalesConvenios.cantidad }}</td>
                     <td class="text-right">{{ formatCOP(totalesConvenios.monto) }}</td>
                     <td></td>
@@ -3781,11 +3823,15 @@ import {
   getLiquidacionRtmDetallePlacasDescuento,
   getLiquidacionRtmBuscarPlaca,
   exportarLiquidacionRtmPlacas,
+  generarListadoConveniosPdf,
+  ListadoConveniosError,
   type HistorialLiquidacionItem,
   type HistorialLiquidacionDetalleFila,
   type TrazabilidadRtmResponse,
   type ExportarPlacasBody,
   type LiquidacionBuscarPlacaMatch,
+  type LiquidacionConvenio,
+  type TipoListadoConvenio,
 } from '@/services/reportesAdminService'
 import TurnosDelDiaService from '@/services/turnosdeldiaService'
 import AvisoCanal from '@/components/reportes/AvisoCanal.vue'
@@ -5156,6 +5202,99 @@ const totalSeleccionadosExport = computed(() =>
   SECCIONES_MODAL.reduce((acc, s) => acc + liquidacionSeleccionExport.value[s].size, 0)
 )
 
+/* ── Listado PDF de convenios: listas por medio de pago ──
+ * tipo_listado lo calcula el backend desde convenios.metodo_pago (EFECTIVO,
+ * TRANSFERENCIA; NULL/TARJETA/CHEQUE/otro → OTROS). La tabla tiene una fila
+ * por convenio + asesor comercial: conteos y selección van por convenio_id
+ * (una fila del PDF por convenio). 'TODAS' es la vista de siempre: no genera
+ * PDF porque cada PDF es de una sola lista. */
+type ListaConvenioChip = 'TODAS' | TipoListadoConvenio
+const LISTAS_CONVENIO: { valor: ListaConvenioChip; titulo: string }[] = [
+  { valor: 'TODAS', titulo: 'Todas' },
+  { valor: 'EFECTIVO', titulo: 'Efectivo' },
+  { valor: 'TRANSFERENCIA', titulo: 'Transferencia' },
+  { valor: 'OTROS', titulo: 'Otros / sin método' },
+]
+const NOMBRE_LISTA_CONVENIO: Record<TipoListadoConvenio, string> = {
+  EFECTIVO: 'efectivo',
+  TRANSFERENCIA: 'transferencia',
+  OTROS: 'otros / sin método',
+}
+const listaConvenioActiva = ref<ListaConvenioChip>('TODAS')
+
+function tituloListaConvenio(valor: ListaConvenioChip): string {
+  return LISTAS_CONVENIO.find((l) => l.valor === valor)?.titulo ?? valor
+}
+
+function tipoListadoDeFila(r: LiquidacionConvenio): TipoListadoConvenio {
+  return r.tipo_listado ?? 'OTROS'
+}
+
+function filaVisibleListaConvenio(r: LiquidacionConvenio): boolean {
+  return listaConvenioActiva.value === 'TODAS' || tipoListadoDeFila(r) === listaConvenioActiva.value
+}
+
+/** Convenios distintos por lista (lo que sería una fila del PDF). */
+const conteoListasConvenio = computed<Record<ListaConvenioChip, number>>(() => {
+  const ids: Record<ListaConvenioChip, Set<number>> = {
+    TODAS: new Set(),
+    EFECTIVO: new Set(),
+    TRANSFERENCIA: new Set(),
+    OTROS: new Set(),
+  }
+  for (const r of liquidacion.value.data?.convenios ?? []) {
+    ids.TODAS.add(r.convenio_id)
+    ids[tipoListadoDeFila(r)].add(r.convenio_id)
+  }
+  return {
+    TODAS: ids.TODAS.size,
+    EFECTIVO: ids.EFECTIVO.size,
+    TRANSFERENCIA: ids.TRANSFERENCIA.size,
+    OTROS: ids.OTROS.size,
+  }
+})
+
+/** Convenios marcados en "Exportar" que son de la lista activa (los de otras listas no entran). */
+const conveniosSeleccionadosListado = computed<number[]>(() => {
+  const activa = listaConvenioActiva.value
+  if (activa === 'TODAS') return []
+  const rows = liquidacion.value.data?.convenios ?? []
+  const ids = [...liquidacionSeleccionExport.value.convenios]
+    .map((i) => rows[i])
+    .filter((r) => r && tipoListadoDeFila(r) === activa)
+    .map((r) => r.convenio_id)
+  return [...new Set(ids)]
+})
+
+const listadoPdfLoading = ref(false)
+async function generarListadoPdf() {
+  const tipo = listaConvenioActiva.value
+  // Doble clic o lista "Todas": no se llama al backend (no se gasta consecutivo).
+  if (listadoPdfLoading.value || tipo === 'TODAS' || !liquidacion.value.data) return
+  listadoPdfLoading.value = true
+  try {
+    const ids = conveniosSeleccionadosListado.value
+    const res = await generarListadoConveniosPdf({
+      fecha_inicio: liquidacion.value.desde,
+      fecha_fin: liquidacion.value.hasta,
+      tipo,
+      ...(ids.length ? { convenio_ids: ids } : {}),
+    })
+    descargarBlob(res.blob, res.nombreArchivo)
+    snack.text = `Listado de ${NOMBRE_LISTA_CONVENIO[tipo]} N.º ${res.consecutivo ?? '—'} generado`
+    snack.color = 'success'
+    snack.show = true
+  } catch (e) {
+    // 400 con "Todas las sedes" y 422 (convenio fuera de la lista, lista vacía):
+    // el mensaje del backend/servicio ya es el que debe ver el usuario.
+    snack.text = e instanceof Error ? e.message : 'Error al generar el listado PDF de convenios'
+    snack.color = e instanceof ListadoConveniosError && e.status < 500 ? 'warning' : 'error'
+    snack.show = true
+  } finally {
+    listadoPdfLoading.value = false
+  }
+}
+
 const liquidacionExportLoading = ref(false)
 async function exportarPlacasSeleccionadas() {
   if (!totalSeleccionadosExport.value || !liquidacion.value.data) return
@@ -5251,7 +5390,8 @@ const totalesAsesoresConvenio = computed(() => {
   }
 })
 const totalesConvenios = computed(() => {
-  const rows = liquidacion.value.data?.convenios ?? []
+  // Con una lista activa (chip), el TOTAL es el de esa lista (lo que se ve).
+  const rows = (liquidacion.value.data?.convenios ?? []).filter(filaVisibleListaConvenio)
   return {
     cantidad: rows.reduce((acc, r) => acc + r.cantidad_vehiculos, 0),
     monto: rows.reduce((acc, r) => acc + r.total_convenio, 0),
