@@ -1,6 +1,7 @@
 // src/services/turnosdeldiaService.ts
 import { DateTime } from 'luxon'
 import { get, post, put, patch, download, HttpError } from './http'
+import { traerTodasLasPaginas } from '../views/rtm/resumenContable'
 
 /* ================= Tipos base ================= */
 export type TipoVehiculoFrontend =
@@ -343,6 +344,17 @@ class TurnosDelDiaService {
       params: filters,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     })
+  }
+
+  /**
+   * Igual que fetchTurnos, pero recorre todas las páginas (index() corta en 100).
+   * Lo usa Turnos del Día para que el resumen y las estadísticas cuenten el día completo.
+   */
+  public static fetchTurnosTodasLasPaginas(filters: Record<string, string | number | boolean> = {}) {
+    return traerTodasLasPaginas<Turno>(
+      (page, perPage) => this.fetchTurnos({ ...filters, page, perPage }),
+      (t) => (t as unknown as { id: number }).id
+    )
   }
 
  public static fetchTurnoById(id: number) {
