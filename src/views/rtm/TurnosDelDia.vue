@@ -15,6 +15,50 @@
         </span>
       </v-card-title>
 
+      <!-- Aviso persistente de carga incompleta (error en alguna página o tope
+           de páginas). No se cierra solo: desaparece al recargar bien. -->
+      <v-alert
+        v-if="errorCarga"
+        type="error"
+        variant="tonal"
+        prominent
+        class="mb-4"
+        data-test="aviso-error-carga"
+      >
+        <div class="font-weight-bold">
+          {{
+            sinDatosPorError
+              ? 'No se pudieron cargar los turnos de este día. Los conteos no están disponibles.'
+              : 'No se pudieron cargar todos los turnos. Los conteos pueden estar incompletos.'
+          }}
+        </div>
+        <div v-if="!sinDatosPorError" class="text-body-2">
+          Se muestra la última carga correcta de esta fecha.
+        </div>
+        <div class="text-caption mt-1">Detalle: {{ errorCarga }}</div>
+        <template #append>
+          <v-btn
+            color="error"
+            variant="elevated"
+            prepend-icon="mdi-refresh"
+            :loading="isLoading"
+            @click="loadTurnosHoy"
+          >
+            Reintentar
+          </v-btn>
+        </template>
+      </v-alert>
+      <v-alert
+        v-if="topeAlcanzado"
+        type="warning"
+        variant="tonal"
+        class="mb-4"
+        data-test="aviso-tope-paginas"
+      >
+        Se alcanzó el tope de {{ MAX_PAGINAS }} páginas ({{ MAX_PAGINAS * TURNOS_POR_PAGINA }} turnos).
+        Puede haber más turnos de este día: los conteos pueden estar incompletos.
+      </v-alert>
+
       <!-- Panel resumen: leyenda del semáforo + contadores del día.
            Los contadores se calculan sobre turnosParaContadores (respeta el
            filtro de servicio/placa activo, pero NO el de estado) — mismo
@@ -52,7 +96,7 @@
                   @keydown.enter="toggleEstadoFiltro('en_proceso')"
                 >
                   <div class="text-h6 text-sm-h5 font-weight-bold text-light-blue-darken-2">
-                    {{ resumenSemaforo.en_proceso }}
+                    {{ sinCifras ? '—' : resumenSemaforo.en_proceso }}
                   </div>
                   <div class="text-caption text-sm-body-2">En proceso</div>
                 </div>
@@ -67,7 +111,7 @@
                   @keydown.enter="toggleEstadoFiltro('incompleto')"
                 >
                   <div class="text-h6 text-sm-h5 font-weight-bold text-amber-darken-3">
-                    {{ resumenSemaforo.incompleto }}
+                    {{ sinCifras ? '—' : resumenSemaforo.incompleto }}
                   </div>
                   <div class="text-caption text-sm-body-2">Incompletos</div>
                 </div>
@@ -82,7 +126,7 @@
                   @keydown.enter="toggleEstadoFiltro('finalizado')"
                 >
                   <div class="text-h6 text-sm-h5 font-weight-bold text-green-darken-2">
-                    {{ resumenSemaforo.finalizado }}
+                    {{ sinCifras ? '—' : resumenSemaforo.finalizado }}
                   </div>
                   <div class="text-caption text-sm-body-2">Finalizados</div>
                 </div>
@@ -97,7 +141,7 @@
                   @keydown.enter="toggleEstadoFiltro('cancelado')"
                 >
                   <div class="text-h6 text-sm-h5 font-weight-bold text-red-darken-2">
-                    {{ resumenSemaforo.cancelado }}
+                    {{ sinCifras ? '—' : resumenSemaforo.cancelado }}
                   </div>
                   <div class="text-caption text-sm-body-2">Cancelados</div>
                 </div>
@@ -154,7 +198,20 @@
         <v-col cols="12" md="5">
           <v-card variant="outlined" class="pa-2 pa-sm-4 rounded-lg h-100">
             <div class="d-flex align-center justify-space-between flex-wrap mb-2" style="gap: 8px">
-              <span class="text-caption text-sm-body-2 font-weight-bold">Resumen del día</span>
+              <span class="text-caption text-sm-body-2 font-weight-bold">
+                Resumen del día
+                <v-chip
+                  v-if="conteosIncompletos && !sinCifras"
+                  size="x-small"
+                  color="error"
+                  variant="elevated"
+                  label
+                  class="ml-1"
+                  prepend-icon="mdi-alert"
+                >
+                  Puede estar incompleto
+                </v-chip>
+              </span>
               <span class="text-caption text-grey-darken-1">
                 {{ filtrosResumenTexto ? `${filtrosResumenTexto} · ` : '' }}sin cancelados
               </span>
@@ -162,6 +219,10 @@
 
             <div v-if="isLoading" class="text-center text-caption text-grey-darken-1 py-6">
               Cargando turnos...
+            </div>
+            <div v-else-if="sinDatosPorError" class="text-center text-caption text-error py-6">
+              <v-icon size="small" class="mr-1">mdi-alert-circle-outline</v-icon>
+              No disponible: no se pudieron cargar los turnos.
             </div>
             <div v-else-if="resumenDelDia.sinTurnos" class="text-center text-caption text-grey-darken-1 py-6">
               <v-icon size="small" class="mr-1">mdi-calendar-blank-outline</v-icon>
@@ -299,6 +360,27 @@
           <p class="text-caption text-sm-subtitle-1 mt-4">
             Cargando turnos del día...
           </p>
+        </v-col>
+      </v-row>
+
+      <!-- Error sin datos de esta fecha: el error, no un día vacío -->
+      <v-row v-else-if="sinDatosPorError" class="justify-center my-10">
+        <v-col cols="12" class="text-center">
+          <v-icon :size="$vuetify.display.xs ? 48 : 64" color="error">
+            mdi-alert-circle-outline
+          </v-icon>
+          <p class="text-subtitle-1 text-sm-h6 text-error mt-4">
+            No se pudieron cargar los turnos de este día.
+          </p>
+          <v-btn
+            color="error"
+            variant="elevated"
+            prepend-icon="mdi-refresh"
+            class="mt-2"
+            @click="loadTurnosHoy"
+          >
+            Reintentar
+          </v-btn>
         </v-col>
       </v-row>
 
@@ -812,6 +894,37 @@
           📊 Estadísticas de Turnos (Hoy)
         </v-card-title>
         <v-card-text>
+          <!-- Carga incompleta: se avisa y no se presentan cifras como definitivas -->
+          <v-alert
+            v-if="sinCifras"
+            :type="isLoading ? 'info' : 'error'"
+            variant="tonal"
+            class="mb-4"
+            data-test="stats-sin-datos"
+          >
+            {{
+              isLoading
+                ? 'Cargando turnos del día...'
+                : 'No se pudieron cargar los turnos de este día: no hay estadísticas disponibles.'
+            }}
+          </v-alert>
+          <v-alert
+            v-else-if="conteosIncompletos"
+            type="warning"
+            variant="tonal"
+            class="mb-4"
+            data-test="stats-incompletas"
+          >
+            Estas cifras pueden estar incompletas:
+            {{
+              errorCarga
+                ? 'falló la última carga y se muestra la última carga correcta.'
+                : `se alcanzó el tope de ${MAX_PAGINAS} páginas.`
+            }}
+            Copiar y descargar el resumen quedan deshabilitados hasta cargar el día completo.
+          </v-alert>
+
+          <template v-if="!sinCifras">
           <!-- Resumen contable del día: turnosParaContadores sin cancelados ni inactivos (ver resumenContable.ts) -->
           <v-card variant="outlined" class="pa-3 pa-sm-4 mb-4">
             <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
@@ -825,10 +938,23 @@
                 </div>
               </div>
               <div class="d-flex ga-2">
-                <v-btn size="small" variant="tonal" prepend-icon="mdi-content-copy" @click="copiarResumenContable">
+                <v-btn
+                  size="small"
+                  variant="tonal"
+                  prepend-icon="mdi-content-copy"
+                  :disabled="conteosIncompletos"
+                  @click="copiarResumenContable"
+                >
                   Copiar resumen
                 </v-btn>
-                <v-btn size="small" variant="tonal" color="success" prepend-icon="mdi-microsoft-excel" @click="descargarResumenExcel">
+                <v-btn
+                  size="small"
+                  variant="tonal"
+                  color="success"
+                  prepend-icon="mdi-microsoft-excel"
+                  :disabled="conteosIncompletos"
+                  @click="descargarResumenExcel"
+                >
                   Descargar Excel
                 </v-btn>
               </div>
@@ -1013,6 +1139,7 @@
               </v-card>
             </v-col>
           </v-row>
+          </template>
         </v-card-text>
 
         <v-card-actions class="justify-end py-3 py-sm-4 flex-column flex-sm-row gap-2">
@@ -1059,6 +1186,14 @@ import {
   resumenComoTexto,
   resumenCompacto,
   textoRechazo,
+  crearSecuenciaDeCargas,
+  estadoAlIniciarCarga,
+  estadoTrasCarga,
+  TopeDePaginasError,
+  MAX_PAGINAS,
+  TURNOS_POR_PAGINA,
+  type EstadoCargaDia,
+  type ResultadoCargaDia,
 } from './resumenContable'
 
 import {
@@ -1199,6 +1334,17 @@ const todayDate = ref('')
 const todayDateISO = ref('')
 const fechaSeleccionada = ref('')
 const busquedaPlaca = ref('')
+
+/* Estado de la carga del día (reglas en estadoTrasCarga, resumenContable.ts) */
+const fechaCargada = ref<string | null>(null)
+const errorCarga = ref<string | null>(null)
+const topeAlcanzado = ref(false)
+/** Falló la carga y no hay turnos buenos de esta fecha: se muestra el error, no un día vacío. */
+const sinDatosPorError = computed(() => !!errorCarga.value && fechaCargada.value === null)
+/** No hay turnos buenos de la fecha elegida (cargando por primera vez o error): sin cifras. */
+const sinCifras = computed(() => fechaCargada.value === null)
+/** Las cifras en pantalla pueden no ser las definitivas del día. */
+const conteosIncompletos = computed(() => !!errorCarga.value || topeAlcanzado.value)
 
 const snackbar = ref({
   show: false,
@@ -1629,29 +1775,62 @@ const iconColor = (etapa: Etapa, turno: Turno) => {
 }
 
 /* ===== Cargar turnos ===== */
+const leerEstadoCarga = (): EstadoCargaDia<Turno> => ({
+  turnos: turnos.value,
+  fechaCargada: fechaCargada.value,
+  errorCarga: errorCarga.value,
+  topeAlcanzado: topeAlcanzado.value,
+})
+
+const escribirEstadoCarga = (e: EstadoCargaDia<Turno>) => {
+  turnos.value = e.turnos
+  fechaCargada.value = e.fechaCargada
+  errorCarga.value = e.errorCarga
+  topeAlcanzado.value = e.topeAlcanzado
+}
+
+// Cada carga se numera: si empieza otra (cambio de fecha, Refrescar,
+// Reintentar) mientras se piden las páginas, la vieja se descarta al volver.
+const secuenciaCargas = crearSecuenciaDeCargas()
+
 const loadTurnosHoy = async () => {
+  const esVigente = secuenciaCargas.nueva()
+  const fechaISO = fechaSeleccionada.value
+  escribirEstadoCarga(estadoAlIniciarCarga(leerEstadoCarga(), fechaISO))
   isLoading.value = true
+
+  let resultado: ResultadoCargaDia<Turno>
   try {
-    const fechaISO = fechaSeleccionada.value
-
     const filters = { fecha: fechaISO }
-    const data = (await TurnosDelDiaService.fetchTurnos(filters)) as unknown as Turno[]
+    // Todas las páginas: index() corta en 100 y el resumen se quedaba en esos 100.
+    let data: Turno[]
+    let tope = false
+    try {
+      data = (await TurnosDelDiaService.fetchTurnosTodasLasPaginas(filters)) as unknown as Turno[]
+    } catch (error: unknown) {
+      if (!(error instanceof TopeDePaginasError)) throw error
+      data = error.parciales as Turno[]
+      tope = true
+    }
 
-    turnos.value = data.filter((turno) => {
-      const turnoFechaNormalizada = turno.fecha
-        ? new Date(turno.fecha).toISOString().slice(0, 10)
-        : ''
-      const esFechaSeleccionada = turnoFechaNormalizada === fechaISO
-      const notInactivo = turno.estado !== 'inactivo'
-      return esFechaSeleccionada && notInactivo
-    })
-
-    showSnackbar('Turnos cargados correctamente.', 'success')
+    resultado = {
+      ok: true,
+      topeAlcanzado: tope,
+      turnos: data.filter((turno) => {
+        const turnoFechaNormalizada = turno.fecha
+          ? new Date(turno.fecha).toISOString().slice(0, 10)
+          : ''
+        const esFechaSeleccionada = turnoFechaNormalizada === fechaISO
+        const notInactivo = turno.estado !== 'inactivo'
+        return esFechaSeleccionada && notInactivo
+      }),
+    }
   } catch (error: unknown) {
+    if (!esVigente()) return
     console.error('Error al cargar turnos del día:', error)
-    let message = 'Error al cargar los turnos del día. Intente recargar la página.'
+    let message = 'Error al cargar los turnos del día.'
     if (error instanceof Error) {
-      message = error.message
+      message = error.message || message
       if (
         message.includes('Sesión expirada') ||
         message.includes('no autorizada')
@@ -1661,10 +1840,15 @@ const loadTurnosHoy = async () => {
         router.push('/login')
       }
     }
-    showSnackbar(message, 'error')
-    turnos.value = []
-  } finally {
-    isLoading.value = false
+    resultado = { ok: false, mensaje: message }
+  }
+
+  if (!esVigente()) return
+  escribirEstadoCarga(estadoTrasCarga(leerEstadoCarga(), fechaISO, resultado))
+  isLoading.value = false
+
+  if (resultado.ok && !resultado.topeAlcanzado) {
+    showSnackbar('Turnos cargados correctamente.', 'success')
   }
 }
 

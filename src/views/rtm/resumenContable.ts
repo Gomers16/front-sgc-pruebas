@@ -178,3 +178,132 @@ export function resumenComoTexto(resumen: ResumenContable, fecha: string, filtro
     .map((fila) => fila.join('\t'))
     .join('\n')
 }
+
+/** Tope de GET /api/turnos-rtm por página (perPage se limita a 100 en index()). */
+export const TURNOS_POR_PAGINA = 100
+/** Freno de seguridad: 50 páginas = 5.000 turnos en un día. */
+export const MAX_PAGINAS = 50
+
+/**
+ * Se llegó a MAX_PAGINAS y todas venían llenas: puede haber más turnos que no
+ * se pidieron. Lleva lo traído hasta ahí (`parciales`) para mostrarlo con aviso
+ * en vez de cortar en silencio.
+ */
+export class TopeDePaginasError<T = unknown> extends Error {
+  readonly parciales: T[]
+  readonly paginas: number
+
+  constructor(parciales: T[], paginas: number) {
+    super(
+      `Se alcanzó el tope de ${paginas} páginas: puede haber más turnos de los que se muestran.`
+    )
+    this.name = 'TopeDePaginasError'
+    this.parciales = parciales
+    this.paginas = paginas
+  }
+}
+
+/**
+ * Trae todas las páginas del listado de turnos para que los conteos del día
+ * (Resumen del día, semáforo y Estadísticas) no se queden en los primeros 100.
+ * index() devuelve un arreglo sin meta, así que se pide página tras página
+ * hasta que una llegue con menos de `porPagina` filas. Si entre una página y
+ * otra se crea un turno, el orden se corre y una fila puede repetirse: se
+ * descarta por `clave` (el id).
+ *
+ * Si falla cualquier página, falla todo (nunca devuelve un día a medias).
+ * Si las MAX_PAGINAS llegan llenas, lanza TopeDePaginasError con lo traído.
+ */
+export async function traerTodasLasPaginas<T>(
+  pedirPagina: (page: number, perPage: number) => Promise<T[]>,
+  clave: (item: T) => string | number,
+  porPagina: number = TURNOS_POR_PAGINA
+): Promise<T[]> {
+  const vistos = new Set<string | number>()
+  const todos: T[] = []
+  for (let page = 1; page <= MAX_PAGINAS; page++) {
+    const filas = (await pedirPagina(page, porPagina)) ?? []
+    for (const f of filas) {
+      const k = clave(f)
+      if (vistos.has(k)) continue
+      vistos.add(k)
+      todos.push(f)
+    }
+    if (filas.length < porPagina) return todos
+  }
+  throw new TopeDePaginasError(todos, MAX_PAGINAS)
+}
+
+/* ===== Estado de la carga del día (Turnos del Día) ===== */
+
+/**
+ * Lo que la pantalla muestra de la última carga.
+ * - `fechaCargada`: fecha de los turnos en `turnos` (null = no hay datos
+ *   buenos para mostrar). Nunca hay turnos de una fecha con otra fecha.
+ * - `errorCarga`: la última carga falló; si `fechaCargada` es la misma fecha,
+ *   `turnos` son los de la última carga buena (pueden estar desactualizados).
+ * - `topeAlcanzado`: la carga llegó a MAX_PAGINAS; los conteos pueden quedar cortos.
+ */
+export interface EstadoCargaDia<T> {
+  turnos: T[]
+  fechaCargada: string | null
+  errorCarga: string | null
+  topeAlcanzado: boolean
+}
+
+export type ResultadoCargaDia<T> =
+  | { ok: true; turnos: T[]; topeAlcanzado: boolean }
+  | { ok: false; mensaje: string }
+
+export function estadoCargaVacio<T>(): EstadoCargaDia<T> {
+  return { turnos: [], fechaCargada: null, errorCarga: null, topeAlcanzado: false }
+}
+
+/**
+ * Al empezar a cargar `fecha`: si lo que hay en pantalla es de otra fecha se
+ * descarta (no se muestran conteos de un día con la fecha de otro). Si es la
+ * misma fecha (Refrescar / Reintentar) se conserva, aviso incluido, hasta que
+ * llegue el resultado.
+ */
+export function estadoAlIniciarCarga<T>(prev: EstadoCargaDia<T>, fecha: string): EstadoCargaDia<T> {
+  return prev.fechaCargada === fecha ? prev : estadoCargaVacio<T>()
+}
+
+/**
+ * Resultado de la carga de `fecha`:
+ * - bien → reemplaza todo y quita el aviso de error;
+ * - error, misma fecha → conserva lo último bueno y marca errorCarga;
+ * - error, otra fecha o primera carga → sin turnos y con errorCarga (la
+ *   pantalla muestra el error, no un día vacío).
+ */
+export function estadoTrasCarga<T>(
+  prev: EstadoCargaDia<T>,
+  fecha: string,
+  resultado: ResultadoCargaDia<T>
+): EstadoCargaDia<T> {
+  if (resultado.ok) {
+    return {
+      turnos: resultado.turnos,
+      fechaCargada: fecha,
+      errorCarga: null,
+      topeAlcanzado: resultado.topeAlcanzado,
+    }
+  }
+  if (prev.fechaCargada === fecha) return { ...prev, errorCarga: resultado.mensaje }
+  return { ...estadoCargaVacio<T>(), errorCarga: resultado.mensaje }
+}
+
+/**
+ * Numera las cargas: `nueva()` devuelve un `esVigente()` que deja de ser true
+ * en cuanto empieza otra carga. Una respuesta vieja (cambio de fecha o
+ * Refrescar mientras se piden las páginas) se descarta sin tocar la pantalla.
+ */
+export function crearSecuenciaDeCargas() {
+  let ultima = 0
+  return {
+    nueva(): () => boolean {
+      const id = ++ultima
+      return () => id === ultima
+    },
+  }
+}
