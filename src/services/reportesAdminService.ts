@@ -986,13 +986,34 @@ export interface ListadoConveniosPdfBody {
 
 export interface ListadoConveniosPdf {
   blob: Blob
-  /** Rango de consecutivos de las filas del PDF ("001" … "026"); null si no llegan los encabezados. */
+  /** Menor y mayor consecutivo de las filas del PDF ("001" … "026"); null si no llegan los encabezados. */
   consecutivoDesde: string | null
   consecutivoHasta: string | null
   listadoId: number | null
   nombreArchivo: string
   /** Ids pedidos de la lista sin nada que cancelar, que el backend omitió (X-Convenios-Omitidos). */
   conveniosOmitidos: number[]
+  /** Renumeración del período abierto: números liberados y convenios que bajaron de número. */
+  liberados: number
+  corridos: number
+  /** El período ya tiene uno posterior: conservó sus números (X-Periodo-Cerrado). */
+  periodoCerrado: boolean
+  /** Nuevos en un período cerrado: no tienen número y no se imprimieron (X-Convenios-Sin-Numero). */
+  conveniosSinNumero: number[]
+}
+
+/** "1,2,3" → [1, 2, 3] (solo enteros positivos). */
+function idsDeEncabezado(valor: string | null): number[] {
+  return (valor ?? '')
+    .split(',')
+    .map((v) => Number(v))
+    .filter((n) => Number.isInteger(n) && n > 0)
+}
+
+/** Entero ≥ 0 de un encabezado; 0 si falta o no es válido. */
+function enteroDeEncabezado(valor: string | null): number {
+  const n = Number(valor)
+  return Number.isInteger(n) && n > 0 ? n : 0
 }
 
 /** Error del listado con el status y el code del backend (400 sede "todas", 422 …). */
@@ -1011,9 +1032,11 @@ export const AVISO_LISTADO_SIN_SEDE =
   'Para generar el listado escoge una sede en el encabezado (no "Todas las sedes"). No se asignó ningún consecutivo.'
 
 /**
- * Genera un PDF NUEVO. Cada fila (convenio) lleva su consecutivo: conserva el
- * que ya tenga en ese rango de fechas y lista; los demás toman los siguientes
- * de la serie (sede, lista, año). No usa
+ * Genera un PDF NUEVO. Cada fila (convenio) lleva su consecutivo de la serie
+ * única (sede, año), compartida por las tres listas: el backend numera el
+ * período entero (efectivo, transferencia, otros) y, si es el último período
+ * del año, lo renumera sin huecos cuando un convenio sale o cambia de lista.
+ * Un período anterior conserva sus números. No usa
  * apiFetchBlobPost porque aquí hacen falta el status, el code del 422 y los
  * encabezados de la respuesta. Con "Todas las sedes" no se llama al backend.
  */
@@ -1055,10 +1078,11 @@ export async function generarListadoConveniosPdf(
     consecutivoHasta: res.headers.get('X-Consecutivo-Hasta'),
     listadoId: Number.isInteger(id) && id > 0 ? id : null,
     nombreArchivo,
-    conveniosOmitidos: (res.headers.get('X-Convenios-Omitidos') ?? '')
-      .split(',')
-      .map((v) => Number(v))
-      .filter((n) => Number.isInteger(n) && n > 0),
+    conveniosOmitidos: idsDeEncabezado(res.headers.get('X-Convenios-Omitidos')),
+    liberados: enteroDeEncabezado(res.headers.get('X-Consecutivos-Liberados')),
+    corridos: enteroDeEncabezado(res.headers.get('X-Consecutivos-Corridos')),
+    periodoCerrado: res.headers.get('X-Periodo-Cerrado') === '1',
+    conveniosSinNumero: idsDeEncabezado(res.headers.get('X-Convenios-Sin-Numero')),
   }
 }
 

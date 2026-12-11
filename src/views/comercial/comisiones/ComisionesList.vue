@@ -882,7 +882,7 @@
                   <v-tooltip
                     :text="listaConvenioActiva === 'TODAS'
                       ? 'Escoge Efectivo, Transferencia u Otros: cada PDF es de una sola lista.'
-                      : 'PDF de totales de la lista activa: de los convenios marcados en Exportar o, si no hay ninguno marcado, de toda la lista. Cada convenio lleva su consecutivo: conserva el que ya tenga en este rango de fechas; los demás reciben uno nuevo.'"
+                      : 'PDF de totales de la lista activa: de los convenios marcados en Exportar o, si no hay ninguno marcado, de toda la lista. Cada convenio lleva su consecutivo de una sola serie por sede y año para las tres listas (efectivo, luego transferencia, luego otros). En el último período, si un convenio sale o cambia de lista, los números se corren para no dejar huecos; los períodos anteriores conservan los suyos.'"
                     location="top"
                     max-width="300"
                   >
@@ -3866,7 +3866,8 @@ import {
   entraAlListado,
   filaVisibleEnLista,
   idsParaListado,
-  textoOmitidos,
+  avisoListadoEsAdvertencia,
+  textoAvisoListado,
   type ListaConvenioChip,
 } from './listadoConvenios'
 import { CEDULA_PENDIENTE, formatearCedulaConvenio } from '@/utils/cedulaConvenio'
@@ -5288,10 +5289,8 @@ async function generarListadoPdf() {
       ...(ids.length ? { convenio_ids: ids } : {}),
     })
     descargarBlob(res.blob, res.nombreArchivo)
-    const { consecutivoDesde: desde, consecutivoHasta: hasta } = res
-    const numeros = !desde ? '' : desde === hasta || !hasta ? `: N.º ${desde}` : `: N.º ${desde} a ${hasta}`
-    snack.text = `Listado de ${NOMBRE_LISTA_CONVENIO[tipo]} generado${numeros}${textoOmitidos(res.conveniosOmitidos)}`
-    snack.color = 'success'
+    snack.text = textoAvisoListado(NOMBRE_LISTA_CONVENIO[tipo], res)
+    snack.color = avisoListadoEsAdvertencia(res) ? 'warning' : 'success'
     snack.show = true
   } catch (e) {
     // 400 con "Todas las sedes" y 422 (convenio fuera de la lista, lista vacía):

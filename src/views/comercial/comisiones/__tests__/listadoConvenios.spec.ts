@@ -6,6 +6,8 @@ import {
   entraAlListado,
   filaVisibleEnLista,
   idsParaListado,
+  avisoListadoEsAdvertencia,
+  textoAvisoListado,
   textoOmitidos,
 } from '../listadoConvenios'
 
@@ -92,5 +94,56 @@ describe('aviso de omitidos', () => {
     expect(textoOmitidos([])).toBe('')
     expect(textoOmitidos([773])).toBe(' (se omitió 1 convenio sin valor a cancelar)')
     expect(textoOmitidos([773, 40])).toBe(' (se omitieron 2 convenios sin valor a cancelar)')
+  })
+})
+
+describe('aviso al generar el listado (serie única por sede y año)', () => {
+  const base = {
+    consecutivoDesde: '024' as string | null,
+    consecutivoHasta: '027' as string | null,
+    conveniosOmitidos: [] as number[],
+    liberados: 0,
+    corridos: 0,
+    periodoCerrado: false,
+    conveniosSinNumero: [] as number[],
+  }
+
+  it('rango real del PDF: transferencia empieza donde terminó efectivo', () => {
+    expect(textoAvisoListado('Transferencia', base)).toBe(
+      'Listado de Transferencia generado: N.º 024 a 027.',
+    )
+    expect(textoAvisoListado('Efectivo', { ...base, consecutivoHasta: '024' })).toBe(
+      'Listado de Efectivo generado: N.º 024.',
+    )
+    expect(textoAvisoListado('Otros', { ...base, consecutivoDesde: null })).toBe(
+      'Listado de Otros generado.',
+    )
+    expect(avisoListadoEsAdvertencia(base)).toBe(false)
+  })
+
+  it('dice si hubo renumeración (133 → 132: uno libre y los de después bajan)', () => {
+    expect(textoAvisoListado('Transferencia', { ...base, liberados: 1, corridos: 96 })).toBe(
+      'Listado de Transferencia generado: N.º 024 a 027. Se renumeró el período (1 número quedó libre y 96 convenios bajaron de número): los PDF anteriores de este período ya no coinciden.',
+    )
+    expect(textoAvisoListado('Efectivo', { ...base, corridos: 1 })).toContain(
+      '(1 convenio bajó de número)',
+    )
+    expect(textoAvisoListado('Efectivo', { ...base, liberados: 2 })).toContain(
+      '(2 números quedaron libres)',
+    )
+  })
+
+  it('período cerrado y convenios nuevos sin número: aviso en amarillo', () => {
+    const r = { ...base, periodoCerrado: true, conveniosSinNumero: [8, 9] }
+    expect(textoAvisoListado('Efectivo', r)).toBe(
+      'Listado de Efectivo generado: N.º 024 a 027. El período ya está cerrado (hay uno posterior): se conservaron sus números. 2 convenios nuevos no se imprimieron: no tienen número en un período cerrado.',
+    )
+    expect(avisoListadoEsAdvertencia(r)).toBe(true)
+  })
+
+  it('con omitidos sin valor a cancelar', () => {
+    expect(textoAvisoListado('Efectivo', { ...base, conveniosOmitidos: [773] })).toBe(
+      'Listado de Efectivo generado: N.º 024 a 027 (se omitió 1 convenio sin valor a cancelar).',
+    )
   })
 })

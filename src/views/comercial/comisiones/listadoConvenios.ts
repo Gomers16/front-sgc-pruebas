@@ -1,6 +1,7 @@
 import type {
   CausaFueraListado,
   LiquidacionConvenio,
+  ListadoConveniosPdf,
   TipoListadoConvenio,
 } from '@/services/reportesAdminService'
 
@@ -74,7 +75,7 @@ export function idsParaListado(
   filas: Fila[],
   marcados: Iterable<number>,
   activa: ListaConvenioChip,
-  visible: (indice: number) => boolean
+  visible: (indice: number) => boolean,
 ): number[] {
   if (activa === 'TODAS') return []
   const ids: number[] = []
@@ -91,4 +92,64 @@ export function textoOmitidos(omitidos: number[]): string {
   return omitidos.length === 1
     ? ' (se omitió 1 convenio sin valor a cancelar)'
     : ` (se omitieron ${omitidos.length} convenios sin valor a cancelar)`
+}
+
+const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios)
+
+type RespuestaListado = Pick<
+  ListadoConveniosPdf,
+  | 'consecutivoDesde'
+  | 'consecutivoHasta'
+  | 'conveniosOmitidos'
+  | 'liberados'
+  | 'corridos'
+  | 'periodoCerrado'
+  | 'conveniosSinNumero'
+>
+
+/**
+ * Aviso al generar el listado: rango real de números del PDF, omitidos y,
+ * si aplica, la renumeración del período o que estaba cerrado.
+ */
+export function textoAvisoListado(nombreLista: string, r: RespuestaListado): string {
+  const { consecutivoDesde: desde, consecutivoHasta: hasta } = r
+  const numeros = !desde
+    ? ''
+    : desde === hasta || !hasta
+      ? `: N.º ${desde}`
+      : `: N.º ${desde} a ${hasta}`
+  let texto = `Listado de ${nombreLista} generado${numeros}${textoOmitidos(r.conveniosOmitidos)}.`
+  if (r.liberados || r.corridos) {
+    const partes: string[] = []
+    if (r.liberados) {
+      partes.push(
+        plural(r.liberados, '1 número quedó libre', `${r.liberados} números quedaron libres`),
+      )
+    }
+    if (r.corridos) {
+      partes.push(
+        plural(
+          r.corridos,
+          '1 convenio bajó de número',
+          `${r.corridos} convenios bajaron de número`,
+        ),
+      )
+    }
+    texto += ` Se renumeró el período (${partes.join(' y ')}): los PDF anteriores de este período ya no coinciden.`
+  }
+  if (r.periodoCerrado) {
+    texto += ' El período ya está cerrado (hay uno posterior): se conservaron sus números.'
+  }
+  if (r.conveniosSinNumero.length) {
+    const n = r.conveniosSinNumero.length
+    texto += ` ${plural(n, '1 convenio nuevo no se imprimió', `${n} convenios nuevos no se imprimieron`)}: no tienen número en un período cerrado.`
+  }
+  return texto
+}
+
+/** El aviso va en amarillo si quedaron convenios sin imprimir. */
+export function avisoListadoEsAdvertencia(
+  r: Pick<RespuestaListado, 'conveniosSinNumero'>,
+): boolean {
+  return r.conveniosSinNumero.length > 0
 }
